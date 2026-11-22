@@ -54,7 +54,8 @@ function Field({
 }
 
 /**
- * Escambia con el portal de la corte bloqueado: el arresto según el registro de la cárcel.
+ * Escambia con el portal de la corte bloqueado (y Palm Beach, que no lo intenta: blotter del Sheriff):
+ * el arresto según el registro de la cárcel. Palm Beach manda sus propios textos (reason, how, retry).
  * Una ficha con pestaña, como la carpeta de "encontrado" pero en papel común: hay arresto y
  * números, no documento. Debajo, cómo conseguir el arrest report.
  */
@@ -77,8 +78,12 @@ export function JailRecord({ booking, onRetry }: { booking: JailBooking; onRetry
     >
       <h2 className="font-display text-xl leading-snug font-medium">Arrest found in the county jail record</h2>
       <p className="mt-1.5 max-w-[60ch] text-[0.95rem] text-muted-foreground">
-        {county}’s court portal is blocking automated searches right now, so the arrest report couldn’t be
-        downloaded. The county jail record has the arrest instead.
+        {booking.reason ?? (
+          <>
+            {county}’s court portal is blocking automated searches right now, so the arrest report couldn’t be
+            downloaded. The county jail record has the arrest instead.
+          </>
+        )}
       </p>
 
       <motion.div
@@ -97,6 +102,11 @@ export function JailRecord({ booking, onRetry }: { booking: JailBooking; onRetry
             <div>
               <p className="font-display text-[1.45rem] leading-tight font-medium">{personName(booking.name)}</p>
               {booked && <p className="mt-0.5 text-sm text-muted-foreground">Booked {booked}</p>}
+              {booking.other_bookings && booking.other_bookings.length > 0 && (
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Same arrest, other bookings: {booking.other_bookings.join(', ')}
+                </p>
+              )}
             </div>
             <a
               href={booking.source_url}
@@ -124,9 +134,16 @@ export function JailRecord({ booking, onRetry }: { booking: JailBooking; onRetry
               label="Agency report"
               value={booking.report}
               copy="report number"
-              hint={booking.report ? 'The number a footage request asks for.' : 'The court case number works too.'}
+              hint={
+                booking.report
+                  ? 'The number a footage request asks for.'
+                  : (booking.report_hint ?? 'The court case number works too.')
+              }
             />
-            {booking.agency && <Field label="Agency" value={booking.agency} className="sm:col-span-2" />}
+            {booking.agency && (
+              <Field label="Agency" value={booking.agency} className={booking.obts ? undefined : 'sm:col-span-2'} />
+            )}
+            {booking.obts && <Field label="OBTS number" value={booking.obts} copy="OBTS number" />}
           </dl>
 
           {booking.charges.length > 0 && (
@@ -156,8 +173,8 @@ export function JailRecord({ booking, onRetry }: { booking: JailBooking; onRetry
       <div className="mt-6">
         <h3 className="text-[0.95rem] font-medium">To get the arrest report</h3>
         <p className="mt-1 max-w-[60ch] text-sm text-muted-foreground">
-          Search the court portal by hand with these details, or try again later: the portal sometimes lets the
-          search through.
+          {booking.how ??
+            'Search the court portal by hand with these details, or try again later: the portal sometimes lets the search through.'}
         </p>
         <dl className="mt-3 flex flex-wrap gap-2 text-[0.85rem]">
           <div className="rounded-full border bg-muted px-3 py-1">
@@ -181,10 +198,12 @@ export function JailRecord({ booking, onRetry }: { booking: JailBooking; onRetry
             Open the court portal
             <ExternalLink className="size-3.5" aria-hidden="true" />
           </a>
-          <Button variant="outline" className="h-9 gap-2 px-3.5" onClick={onRetry}>
-            <RotateCcw className="size-3.5" aria-hidden="true" />
-            Search again
-          </Button>
+          {booking.retry !== false && (
+            <Button variant="outline" className="h-9 gap-2 px-3.5" onClick={onRetry}>
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              Search again
+            </Button>
+          )}
         </div>
       </div>
     </motion.section>

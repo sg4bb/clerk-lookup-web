@@ -94,6 +94,16 @@ export interface JailBooking {
   search_name: string
   opened_from: string | null
   opened_to: string | null
+  // Palm Beach (22/11/2026): el portal no se intenta nunca y el booking sale del blotter del Sheriff.
+  // Textos propios en lugar de los de Escambia ("try again later"), el OBTS y dónde está el reporte.
+  obts?: string | null
+  // Otros bookings de la misma detención (un booking por caso; sus cargos ya están en charges).
+  other_bookings?: string[]
+  reason?: string | null
+  how?: string | null
+  report_hint?: string | null
+  // false: reintentar no cambia nada (no se muestra "Search again").
+  retry?: boolean
 }
 
 /** Por qué un caso encontrado no trae PDF (sql/007 del worker). */
