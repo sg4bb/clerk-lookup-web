@@ -9,7 +9,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { plainDate, uniqueNames } from '@/lib/format'
 import { pdfUrl } from '@/lib/jobs'
 import { missingInfo } from '@/lib/missing'
-import type { ClosestCase, Job, JobStatus, PersonSearched } from '@/lib/types'
+import type { ClosestCase, Job, JobStatus, ManualSearch, PersonSearched } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const OUTCOME: Partial<Record<JobStatus, { title: string; help: string; retry?: boolean }>> = {
@@ -45,6 +45,11 @@ const OUTCOME: Partial<Record<JobStatus, { title: string; help: string; retry?: 
   captcha_timeout: {
     title: 'The verification wasn’t completed in time',
     help: 'The portal session closed before the box was ticked.',
+    retry: true,
+  },
+  manual_search: {
+    title: 'This search has to be done by hand',
+    help: 'The court portal couldn’t be searched automatically, but the case can be looked up on it by hand.',
     retry: true,
   },
   error: { title: 'The search was interrupted', help: 'It stopped before reaching a result.', retry: true },
@@ -466,6 +471,100 @@ function CaseOnFile({ job, onRetry }: { job: Job; onRetry: () => void }) {
   )
 }
 
+/**
+ * El worker no pudo buscar, pero sabe dónde y cómo hacerlo (sql/008): Hillsborough cuando al índice
+ * del Clerk le falta la letra del apellido, Polk sin sesión en el portal. Misma hoja que la del caso
+ * sin PDF, sin pestaña ni número (no hay caso todavía): el sello, el motivo, lo que hay que escribir
+ * en el portal, cada dato con su botón de copiar, y el enlace al portal.
+ */
+function ManualSearchCard({ job, search, onRetry }: { job: Job; search: ManualSearch; onRetry: () => void }) {
+  const from = plainDate(search.date_from)
+  const to = plainDate(search.date_to)
+  const filed = from && to ? `${from} to ${to}` : from ? `From ${from}` : to ? `Up to ${to}` : null
+  const people = job.people_searched ?? []
+
+  return (
+    <motion.section
+      aria-label="Search to do by hand on the court portal"
+      initial={{ opacity: 0, y: 20, rotate: -0.8 }}
+      animate={{ opacity: 1, y: 0, rotate: 0 }}
+      transition={{ type: 'spring', stiffness: 190, damping: 22 }}
+    >
+      <div className="relative rounded-xl border border-input bg-card p-5 shadow-[0_18px_36px_-28px_rgba(20,26,51,0.55)] sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-sm text-muted-foreground">{search.county}</p>
+          <motion.div
+            aria-hidden="true"
+            initial={{ opacity: 0, scale: 1.9, rotate: -4 }}
+            animate={{ opacity: 0.85, scale: 1, rotate: -6 }}
+            transition={{ delay: 0.35, duration: 0.22, ease: [0.3, 0, 0.2, 1] }}
+            className="-mt-0.5 mr-1 shrink-0 rounded-[5px] border-2 border-current px-2 py-1 text-[0.68rem] leading-none font-bold tracking-[0.12em] whitespace-nowrap text-muted-foreground uppercase sm:absolute sm:top-6 sm:right-7 sm:mt-0 sm:mr-0 sm:border-[2.5px] sm:px-2.5 sm:text-sm sm:tracking-[0.14em]"
+          >
+            Search by hand
+          </motion.div>
+        </div>
+        <p className="sr-only">Status: search by hand.</p>
+        <h2 className="mt-2.5 font-display text-[1.6rem] leading-tight font-medium sm:mt-0.5 sm:pr-48">
+          Look this case up on the court portal
+        </h2>
+        <p className="mt-1 max-w-[62ch] text-sm text-muted-foreground">{search.reason}</p>
+
+        <dl className="mt-5 grid gap-x-8 gap-y-4 sm:grid-cols-2">
+          <div>
+            <dt className="text-sm text-muted-foreground">Last name</dt>
+            <dd className="mt-1 flex flex-wrap items-center gap-2.5">
+              <span className="text-[1.02rem] font-medium">{search.last_name}</span>
+              <CopyChip text={search.last_name} what="last name" />
+            </dd>
+          </div>
+          <div>
+            <dt className="text-sm text-muted-foreground">First name</dt>
+            <dd className="mt-1 flex flex-wrap items-center gap-2.5">
+              <span className="text-[1.02rem] font-medium">{search.first_name}</span>
+              <CopyChip text={search.first_name} what="first name" />
+            </dd>
+          </div>
+          {filed && (
+            <div className="sm:col-span-2">
+              <dt className="text-sm text-muted-foreground">Filing dates</dt>
+              <dd className="mt-1 text-[1.02rem]">{filed}</dd>
+            </div>
+          )}
+        </dl>
+
+        {people.length > 1 && <Searched people={people} />}
+
+        <div className="mt-5 border-t border-dashed border-border pt-4">
+          <h3 className="text-[0.95rem] font-medium">How to search</h3>
+          {search.how && <p className="mt-1 max-w-[62ch] text-sm text-muted-foreground">{search.how}</p>}
+          {search.retry && search.retry_hint && (
+            <p className="mt-2 max-w-[62ch] text-sm text-muted-foreground">
+              Or search here again {search.retry_hint}.
+            </p>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <a
+              href={search.portal_url}
+              target="_blank"
+              rel="noreferrer"
+              className={cn(buttonVariants({ variant: 'outline' }), 'h-9 gap-2 px-3.5')}
+            >
+              Open the court portal
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+            </a>
+            {search.retry && (
+              <Button variant="outline" className="h-9 gap-2 px-3.5" onClick={onRetry}>
+                <RotateCcw className="size-3.5" aria-hidden="true" />
+                Search again
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    </motion.section>
+  )
+}
+
 export function CaseFile({ job, onRetry }: { job: Job; onRetry: (url: string) => void }) {
   if (job.status === 'found') return <Folder job={job} />
   // Escambia con el portal bloqueado: el arresto según la cárcel, en su propia ficha.
@@ -474,6 +573,10 @@ export function CaseFile({ job, onRetry }: { job: Job; onRetry: (url: string) =>
   // Caso encontrado sin PDF: la carpeta con el sello del motivo.
   if (job.status === 'no_document' && job.case_number)
     return <CaseOnFile job={job} onRetry={() => onRetry(job.article_url)} />
+  // Búsqueda a mano: la hoja con lo que hay que escribir en el portal. Sin la columna (antes de
+  // sql/008) cae en la tarjeta general con el texto del worker.
+  if (job.status === 'manual_search' && job.manual_search)
+    return <ManualSearchCard job={job} search={job.manual_search} onRetry={() => onRetry(job.article_url)} />
 
   const outcome = OUTCOME[job.status]
   if (!outcome) return null

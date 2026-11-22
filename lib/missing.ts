@@ -100,6 +100,7 @@ export function missingInfo(job: Job): MissingInfo {
 
 /** El paso 4 de la línea de tiempo cuando hay caso pero no documento. */
 export function missingStep(job: Job): string {
+  if (job.status === 'manual_search') return 'Search the portal by hand'
   if (job.jail_booking) return 'Court portal blocked'
   return missingInfo(job).copy.step
 }

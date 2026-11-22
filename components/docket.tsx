@@ -206,7 +206,7 @@ export function Docket({ job, onOpenCaptcha }: { job: Job; onOpenCaptcha: () => 
     if (done) {
       if (failedAt === -1) return 'done'
       if (i < failedAt) return 'done'
-      if (i === failedAt) return job.status === 'no_document' ? 'missing' : 'failed'
+      if (i === failedAt) return job.status === 'no_document' || job.status === 'manual_search' ? 'missing' : 'failed'
       return 'todo'
     }
     if (i < current) return 'done'

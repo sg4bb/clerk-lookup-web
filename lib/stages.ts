@@ -62,6 +62,7 @@ export function failedStage(job: Job, times: Partial<Record<Stage, number>>): nu
       return job.extraction ? 2 : 1
     case 'not_found':
     case 'ambiguous':
+    case 'manual_search':
     case 'captcha_timeout':
       return 2
     case 'no_document':

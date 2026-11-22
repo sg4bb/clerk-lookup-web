@@ -11,6 +11,8 @@ export type JobStatus =
   | 'no_document'
   | 'not_found'
   | 'ambiguous'
+  // No se pudo buscar en el portal, pero se sabe dónde y cómo hacerlo a mano (sql/008).
+  | 'manual_search'
   | 'unsupported'
   | 'unreadable'
   | 'no_suspect'
@@ -105,6 +107,25 @@ export type MissingReason =
   // El caso salió de otra fuente y el documento se abre a mano en el portal (Hillsborough, HOVER).
   | 'manual'
 
+/** Lo que hace falta para buscarlo a mano (columna manual_search, sql/008). */
+export interface ManualSearch {
+  // Una frase: por qué el worker no pudo buscar.
+  reason: string
+  county: string
+  portal_url: string
+  name: string
+  first_name: string
+  last_name: string
+  // Rango de fechas de presentación en que conviene buscar, ISO; null si la nota no da fechas.
+  date_from: string | null
+  date_to: string | null
+  // Cómo buscarlo en ese portal.
+  how: string | null
+  // Si reintentar más tarde puede servir, y cuándo ("after the clerk's weekly update").
+  retry: boolean
+  retry_hint: string | null
+}
+
 export interface MissingDocument {
   reason: MissingReason
   // Como lo nombra el docket ("CHARGING AFFIDAVIT"); null si no hay ninguno.
@@ -139,6 +160,7 @@ export interface Job {
   agency_case_number?: string | null
   jail_booking?: JailBooking | null
   missing_document?: MissingDocument | null
+  manual_search?: ManualSearch | null
 }
 
 export const FINAL_STATUSES: JobStatus[] = [
@@ -146,6 +168,7 @@ export const FINAL_STATUSES: JobStatus[] = [
   'no_document',
   'not_found',
   'ambiguous',
+  'manual_search',
   'unsupported',
   'unreadable',
   'no_suspect',

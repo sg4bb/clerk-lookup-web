@@ -57,6 +57,7 @@ export const OUTCOME_LABEL: Record<JobStatus, string> = {
   no_document: 'Case without document',
   not_found: 'No match',
   ambiguous: 'Several possible cases',
+  manual_search: 'Search by hand',
   unsupported: 'Outside coverage',
   unreadable: 'Article not readable',
   no_suspect: 'No name in the story',
