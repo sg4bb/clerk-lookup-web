@@ -7,14 +7,14 @@ import { useEffect, useState } from 'react'
 import { Brand } from '@/components/brand'
 import { CaptchaWindow } from '@/components/captcha-window'
 import { CaseFile } from '@/components/case-file'
-import { Docket } from '@/components/docket'
+import { Docket, type PasteHandlers } from '@/components/docket'
 import { History } from '@/components/history'
 import { LinkForm } from '@/components/link-form'
 import { SiteFooter } from '@/components/site-footer'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { signOut, useSession } from '@/lib/auth'
 import { createJob, useHistory, useJob } from '@/lib/jobs'
-import { isFinal } from '@/lib/types'
+import { isFinal, type Job } from '@/lib/types'
 
 const ACTIVE_KEY = 'cl-active-job'
 
@@ -22,8 +22,14 @@ export default function Home() {
   const router = useRouter()
   const session = useSession()
   const [activeId, setActiveId] = useState<string | null>(null)
+  // La fila recién creada y la tarjeta en pantalla: al seguir con el texto pegado se mantiene la
+  // misma tarjeta, y la secuencia continúa en ella en vez de cerrarse y abrirse otra.
+  const [seed, setSeed] = useState<Job | null>(null)
+  const [viewKey, setViewKey] = useState<string | null>(null)
+  // Mientras el cuadro del texto pegado se cierra, la ficha del resultado anterior se retira.
+  const [handoff, setHandoff] = useState(false)
   const [captchaOpen, setCaptchaOpen] = useState(true)
-  const { job, missing } = useJob(session.state === 'in' ? activeId : null)
+  const { job, missing } = useJob(session.state === 'in' ? activeId : null, seed)
   const running = Boolean(job && !isFinal(job.status))
   const { jobs, loading } = useHistory(`${activeId}:${job ? isFinal(job.status) : ''}`, session.state === 'in')
 
@@ -51,8 +57,9 @@ export default function Home() {
     if (awaiting) setCaptchaOpen(true)
   }, [awaiting])
 
-  function select(id: string | null) {
+  function select(id: string | null, keepView = false) {
     setActiveId(id)
+    if (!keepView) setViewKey(id)
     try {
       if (id) window.localStorage.setItem(ACTIVE_KEY, id)
       else window.localStorage.removeItem(ACTIVE_KEY)
@@ -61,10 +68,24 @@ export default function Home() {
     }
   }
 
-  async function start(url: string) {
-    const created = await createJob(url)
+  async function start(url: string, text?: string) {
+    const created = await createJob(url, text)
+    setSeed(created)
     select(created.id)
   }
+
+  // Texto pegado para la búsqueda en pantalla: sigue en la misma tarjeta (ver Docket).
+  const paste: PasteHandlers | undefined = job
+    ? {
+        create: (text) => createJob(job.article_url, text),
+        begin: () => setHandoff(true),
+        finish: (created) => {
+          setSeed(created)
+          select(created.id, true)
+          setHandoff(false)
+        },
+      }
+    : undefined
 
   if (session.state !== 'in') return <div className="min-h-dvh" />
 
@@ -119,15 +140,28 @@ export default function Home() {
           <AnimatePresence mode="wait">
             {job && (
               <motion.div
-                key={job.id}
+                key={viewKey ?? job.id}
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, transition: { duration: 0.12 } }}
                 transition={{ duration: 0.35, ease: [0.2, 0.8, 0.2, 1] }}
                 className="mt-4 space-y-5"
               >
-                <Docket job={job} onOpenCaptcha={() => setCaptchaOpen(true)} />
-                {isFinal(job.status) && <CaseFile job={job} onRetry={(url) => void start(url)} />}
+                <Docket job={job} onOpenCaptcha={() => setCaptchaOpen(true)} paste={paste} />
+                <AnimatePresence initial={false}>
+                  {isFinal(job.status) && !handoff && (
+                    <motion.div
+                      key={job.id}
+                      // Recorta solo al irse: abierta, la carpeta y sus sellos pueden salirse del borde.
+                      style={{ overflow: 'visible' }}
+                      exit={{ opacity: 0, height: 0, marginTop: 0, overflow: 'hidden' }}
+                      transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
+                    >
+                      {/* "Search again" de una búsqueda hecha con texto pegado lo vuelve a mandar. */}
+                      <CaseFile job={job} onRetry={(url) => void start(url, job.article_text?.trim() || undefined)} />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </motion.div>
             )}
           </AnimatePresence>

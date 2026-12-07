@@ -150,6 +150,8 @@ export interface Job {
   created_at: string
   finished_at?: string | null
   article_url: string
+  // Texto de la nota que pegó la persona cuando el sitio no dejó leerla (sql/001).
+  article_text?: string | null
   status: JobStatus
   status_detail: string | null
   live_view_url: string | null

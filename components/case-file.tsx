@@ -31,7 +31,8 @@ const OUTCOME: Partial<Record<JobStatus, { title: string; help: string; retry?: 
   },
   unreadable: {
     title: 'The article couldn’t be read',
-    help: 'Check that the link opens the news story in your browser.',
+    // El motivo exacto va en el paso 1 de la secuencia, junto al cuadro para pegar el texto.
+    help: 'Paste the story’s text in the box above to continue the search, or try the link again later.',
     retry: true,
   },
   no_suspect: {
@@ -581,7 +582,8 @@ export function CaseFile({ job, onRetry }: { job: Job; onRetry: (url: string) =>
   const outcome = OUTCOME[job.status]
   if (!outcome) return null
   // El worker escribe el motivo exacto en status_detail; si falta, se usa el texto general.
-  const detail = job.status_detail?.trim() || outcome.help
+  // En "no se pudo leer" el motivo ya está en la secuencia, junto al cuadro para pegar el texto.
+  const detail = (job.status !== 'unreadable' && job.status_detail?.trim()) || outcome.help
   const { text: help, counties } = job.status === 'unsupported' ? splitCoverage(detail) : { text: detail, counties: [] }
   const people = job.people_searched ?? []
   // A quiénes se buscó: siempre si no hubo caso; en los demás, solo si fueron varios.

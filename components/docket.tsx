@@ -1,8 +1,9 @@
 'use client'
 
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { Check, ChevronDown, Clock, ExternalLink, Minus, ShieldCheck, X } from 'lucide-react'
+import { Check, ChevronDown, ClipboardCheck, ClipboardPaste, Clock, ExternalLink, FileSearch, Minus, ShieldCheck, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { PasteStory } from '@/components/paste-story'
 import { clock, displayTitle, host, personName, plainDate, uniqueNames } from '@/lib/format'
 import { missingStep } from '@/lib/missing'
 import { STAGES, failedStage, stageIndex, useStageTimes } from '@/lib/stages'
@@ -17,7 +18,8 @@ const LABELS = [
 ]
 
 // missing: el caso está pero el documento no (sin PDF por un motivo conocido): no es un error.
-type RowState = 'todo' | 'doing' | 'done' | 'failed' | 'missing'
+// waiting: el paso 1 espera el texto que la persona va a pegar.
+type RowState = 'todo' | 'doing' | 'done' | 'failed' | 'missing' | 'waiting'
 
 function Marker({ state }: { state: RowState }) {
   if (state === 'done')
@@ -30,6 +32,12 @@ function Marker({ state }: { state: RowState }) {
       >
         <Check className="size-3" strokeWidth={3} aria-hidden="true" />
       </motion.span>
+    )
+  if (state === 'waiting')
+    return (
+      <span className="grid size-5 place-items-center rounded-full border-[1.5px] border-primary bg-background text-primary">
+        <ClipboardPaste className="size-[0.7rem]" strokeWidth={2.4} aria-hidden="true" />
+      </span>
     )
   if (state === 'missing')
     return (
@@ -194,15 +202,73 @@ function useSlowStep(job: Job): string | null {
   return rule && now - since > rule.afterMs ? rule.text : null
 }
 
-export function Docket({ job, onOpenCaptcha }: { job: Job; onOpenCaptcha: () => void }) {
+// Con estos resultados puede que el sitio haya mostrado solo parte de la nota: pegar el texto completo ayuda.
+const PARTIAL_READ: JobStatus[] = ['no_suspect', 'unknown_location']
+
+/** Seguir la búsqueda con el texto pegado: crear el pedido, avisar que empieza el cambio (la página
+ * retira la ficha del resultado) y pasar al pedido nuevo cuando el cuadro ya se cerró. */
+export interface PasteHandlers {
+  create: (text: string) => Promise<Job>
+  begin: () => void
+  finish: (created: Job) => void
+}
+
+const pause = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
+
+export function Docket({
+  job,
+  onOpenCaptcha,
+  paste,
+}: {
+  job: Job
+  onOpenCaptcha: () => void
+  // Sigue la búsqueda con el texto que pegó la persona (un pedido nuevo con el mismo link).
+  paste?: PasteHandlers
+}) {
   const times = useStageTimes(job)
-  const current = stageIndex(job.status)
+  const pasted = Boolean(job.article_text?.trim())
+  // Con el texto pegado no hay sitio que esperar: el paso 1 ya está en marcha desde la cola.
+  const current = job.status === 'pending' && pasted ? 0 : stageIndex(job.status)
   const done = isFinal(job.status)
+  const reduce = useReducedMotion()
   const failedAt = done ? failedStage(job, times) : -1
   const stuck = useStuckInQueue(job)
   const slow = useSlowStep(job)
+  // No se pudo leer: el cuadro para pegar se abre solo, debajo del paso 1.
+  const blocked = Boolean(paste) && job.status === 'unreadable'
+  // Se leyó pero quizá a medias: un aviso discreto que abre el mismo cuadro.
+  const partial = Boolean(paste) && PARTIAL_READ.includes(job.status) && !pasted
+  const [pasteOpen, setPasteOpen] = useState(blocked)
+  // received: el pedido con el texto ya está creado (el botón lo confirma);
+  // closing: el cuadro se está cerrando antes de que la secuencia siga.
+  const [received, setReceived] = useState(false)
+  const [closing, setClosing] = useState(false)
+  useEffect(() => {
+    setPasteOpen(job.status === 'unreadable')
+    setReceived(false)
+    setClosing(false)
+  }, [job.id, job.status])
+  const waiting = partial && (pasteOpen || closing)
+
+  // Al continuar, en orden: se crea el pedido, el botón confirma, el cuadro se pliega (y la ficha de
+  // abajo se va) y recién entonces la secuencia pasa al pedido nuevo, con el paso 1 en marcha.
+  async function submitText(text: string) {
+    if (!paste) return
+    const created = await paste.create(text)
+    setReceived(true)
+    await pause(reduce ? 0 : 550)
+    setClosing(true)
+    setPasteOpen(false)
+    paste.begin()
+    await pause(reduce ? 0 : 520)
+    paste.finish(created)
+  }
+
+  const title = displayTitle(job.article_title) || (done ? host(job.article_url) : 'Search in progress')
 
   function stateOf(i: number): RowState {
+    // Esperando el texto completo: el paso 1 queda a la espera y los siguientes, por hacer.
+    if (waiting) return i === 0 ? 'waiting' : 'todo'
     if (done) {
       if (failedAt === -1) return 'done'
       if (i < failedAt) return 'done'
@@ -218,12 +284,20 @@ export function Docket({ job, onOpenCaptcha }: { job: Job; onOpenCaptcha: () => 
       <header className="flex items-start justify-between gap-4 border-b px-5 py-4">
         <div className="min-w-0">
           {/* Corto y a lo sumo 3 líneas: un título enorme (Facebook) no descuadra la tarjeta. */}
-          <h2
-            title={job.article_title ?? undefined}
-            className="line-clamp-3 font-display text-xl leading-snug font-medium text-balance break-words"
-          >
-            {displayTitle(job.article_title) || (done ? host(job.article_url) : 'Search in progress')}
-          </h2>
+          {/* El título cambia con un fundido (p. ej. del sitio al titular de la nota pegada). */}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.h2
+              key={title}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reduce ? 0 : 0.22 }}
+              title={job.article_title ?? undefined}
+              className="line-clamp-3 font-display text-xl leading-snug font-medium text-balance break-words"
+            >
+              {title}
+            </motion.h2>
+          </AnimatePresence>
           <a
             href={job.article_url}
             target="_blank"
@@ -234,7 +308,7 @@ export function Docket({ job, onOpenCaptcha }: { job: Job; onOpenCaptcha: () => 
             <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
           </a>
         </div>
-        {job.status === 'pending' && (
+        {job.status === 'pending' && !pasted && (
           <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">Queued</span>
         )}
       </header>
@@ -277,7 +351,19 @@ export function Docket({ job, onOpenCaptcha }: { job: Job; onOpenCaptcha: () => 
                 {time && state !== 'todo' ? clock(time) : ''}
               </time>
               <span className="flex h-5 items-center justify-center">
-                <Marker state={state} />
+                {/* Un fundido corto entre un estado y otro (la cruz roja pasa al punto en marcha, etc.). */}
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span
+                    key={state}
+                    initial={{ opacity: 0, scale: 0.6 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.6 }}
+                    transition={{ duration: reduce ? 0 : 0.16 }}
+                    className="flex"
+                  >
+                    <Marker state={state} />
+                  </motion.span>
+                </AnimatePresence>
               </span>
               <div className="min-w-0">
                 <p
@@ -287,10 +373,17 @@ export function Docket({ job, onOpenCaptcha }: { job: Job; onOpenCaptcha: () => 
                     state === 'done' && 'font-medium',
                     state === 'failed' && 'font-medium text-destructive',
                     state === 'missing' && 'font-medium',
+                    state === 'waiting' && 'font-medium text-primary',
                   )}
                 >
                   {state === 'doing' ? (
-                    <span className="shimmer font-medium">{waitingForPerson ? 'Needs your verification' : `${label.doing}…`}</span>
+                    <span className="shimmer font-medium">
+                      {waitingForPerson ? 'Needs your verification' : i === 0 && pasted ? 'Reading your text…' : `${label.doing}…`}
+                    </span>
+                  ) : state === 'waiting' ? (
+                    'Waiting for the story’s text'
+                  ) : state === 'failed' && i === 0 && job.status === 'unreadable' ? (
+                    'Couldn’t read the article'
                   ) : state === 'done' ? (
                     label.done
                   ) : state === 'missing' ? (
@@ -313,6 +406,40 @@ export function Docket({ job, onOpenCaptcha }: { job: Job; onOpenCaptcha: () => 
                     </motion.p>
                   )}
                 </AnimatePresence>
+                {i === 0 && state === 'done' && pasted && (
+                  <motion.span
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: reduce ? 0 : 0.35, ease: [0.2, 0.8, 0.2, 1] }}
+                    className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-input px-2.5 py-0.5 text-xs text-muted-foreground"
+                  >
+                    <ClipboardCheck className="size-3.5" aria-hidden="true" />
+                    From your pasted text
+                  </motion.span>
+                )}
+                <AnimatePresence initial={false}>
+                  {i === 0 && state === 'failed' && blocked && !closing && (
+                    <motion.p
+                      key="why"
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: reduce ? 0 : 0.4, ease: [0.2, 0.8, 0.2, 1] }}
+                      className="overflow-hidden pt-1 text-sm text-muted-foreground"
+                    >
+                      {job.status_detail?.trim() || 'Check that the link opens the news story in your browser.'}
+                    </motion.p>
+                  )}
+                </AnimatePresence>
+                {i === 0 && (blocked || partial) && paste && (
+                  <PasteSlot
+                    open={pasteOpen}
+                    closing={closing}
+                    received={received}
+                    variant={blocked ? 'blocked' : 'partial'}
+                    onOpen={() => setPasteOpen(true)}
+                    onClose={() => setPasteOpen(false)}
+                    onSubmit={submitText}
+                  />
+                )}
                 {i === 1 && state !== 'todo' && <Facts job={job} />}
                 {i === 2 && state === 'done' && job.case_number && (
                   <p className="case-number mt-1 text-sm text-muted-foreground">{job.case_number}</p>
@@ -351,5 +478,69 @@ export function Docket({ job, onOpenCaptcha }: { job: Job; onOpenCaptcha: () => 
         })}
       </ol>
     </section>
+  )
+}
+
+/** El cuadro para pegar bajo el paso 1, o el enlace para abrirlo cuando está cerrado. */
+function PasteSlot({
+  open,
+  closing,
+  received,
+  variant,
+  onOpen,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean
+  closing: boolean
+  received: boolean
+  variant: 'blocked' | 'partial'
+  onOpen: () => void
+  onClose: () => void
+  onSubmit: (text: string) => Promise<void>
+}) {
+  const reduce = useReducedMotion()
+  const motionProps = {
+    initial: { opacity: 0, height: 0 },
+    animate: { opacity: 1, height: 'auto' },
+    // Al cerrarse se pliega y se desvanece a la vez, con un leve hundimiento.
+    exit: { opacity: 0, height: 0, scale: 0.985 },
+    transition: { duration: reduce ? 0 : 0.45, ease: [0.2, 0.8, 0.2, 1] as const },
+    className: 'origin-top overflow-hidden',
+  }
+  return (
+    <AnimatePresence initial={false} mode="wait">
+      {open ? (
+        <motion.div key="box" {...motionProps}>
+          <PasteStory variant={variant} received={received} onSubmit={onSubmit} onCancel={onClose} />
+        </motion.div>
+      ) : closing ? null : variant === 'partial' ? (
+        <motion.div key="hint" {...motionProps}>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-amber-400/30 bg-amber-400/[0.07] px-3 py-2 text-sm">
+            <FileSearch className="size-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
+            <span className="min-w-0 flex-1">The site may have shown only part of the story.</span>
+            <button
+              type="button"
+              onClick={onOpen}
+              className="inline-flex items-center gap-1.5 rounded-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <ClipboardPaste className="size-3.5" aria-hidden="true" />
+              Paste the full text
+            </button>
+          </div>
+        </motion.div>
+      ) : (
+        <motion.div key="reopen" {...motionProps}>
+          <button
+            type="button"
+            onClick={onOpen}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-sm text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <ClipboardPaste className="size-3.5" aria-hidden="true" />
+            Paste the story’s text
+          </button>
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
 }

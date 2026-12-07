@@ -8,33 +8,38 @@ const TABLE = 'lookup_jobs'
 const BUCKET = 'incident-reports'
 // Sin "result" ni "query": son grandes y la pantalla no los usa.
 const COLUMNS =
-  'id,created_at,finished_at,article_url,status,status_detail,live_view_url,captcha_expires_at,' +
+  'id,created_at,finished_at,article_url,article_text,status,status_detail,live_view_url,captcha_expires_at,' +
   'article_title,extraction,case_number,document_name,confidence,related_cases,pdf_path,' +
   'support_document_name,support_pdf_path,people_searched,closest_case,agency_case_number,jail_booking,' +
   'missing_document,manual_search'
 const HISTORY_COLUMNS = 'id,created_at,article_url,article_title,status,status_detail,case_number,confidence'
 
-/** Crea el pedido. El worker lo toma de la cola por su cuenta. */
-export async function createJob(articleUrl: string): Promise<Job> {
+/** Crea el pedido. El worker lo toma de la cola por su cuenta. Con `articleText` (la nota pegada
+ * porque el sitio no dejó leerla) el worker no abre el sitio y lee ese texto. */
+export async function createJob(articleUrl: string, articleText?: string): Promise<Job> {
   const { data, error } = await supabase()
     .from(TABLE)
-    .insert({ article_url: articleUrl })
+    .insert(articleText ? { article_url: articleUrl, article_text: articleText } : { article_url: articleUrl })
     .select(COLUMNS)
     .single()
   if (error || !data) throw new Error(error?.message ?? 'Could not create the search')
   return data as unknown as Job
 }
 
-/** Sigue un pedido en vivo: Realtime, con una consulta periódica de respaldo. */
-export function useJob(id: string | null): { job: Job | null; missing: boolean } {
+/** Sigue un pedido en vivo: Realtime, con una consulta periódica de respaldo.
+ *
+ * `seed`: la fila recién creada, para mostrarla sin esperar la primera consulta (al seguir con el
+ * texto pegado, la secuencia en pantalla no se vacía entre un pedido y el otro). */
+export function useJob(id: string | null, seed?: Job | null): { job: Job | null; missing: boolean } {
   const [job, setJob] = useState<Job | null>(null)
   const [missing, setMissing] = useState(false)
   const finalRef = useRef(false)
 
   useEffect(() => {
-    setJob(null)
+    const first = seed && seed.id === id ? seed : null
+    setJob(first)
     setMissing(false)
-    finalRef.current = false
+    finalRef.current = first ? isFinal(first.status) : false
     if (!id) return
 
     const sb = supabase()
@@ -77,6 +82,7 @@ export function useJob(id: string | null): { job: Job | null; missing: boolean }
       window.clearInterval(timer)
       void sb.removeChannel(channel)
     }
+    // seed solo cuenta al cambiar de pedido: después manda lo que diga la tabla.
   }, [id])
 
   return { job, missing }
