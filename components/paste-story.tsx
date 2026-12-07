@@ -18,6 +18,12 @@ const MONTHS: Record<string, number> = {
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
   'October', 'November', 'December']
 
+const DATE_FORMS = [
+  /\b(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/gi,
+  /\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g,
+  /\b(\d{4})-(\d{2})-(\d{2})(?!\d)/g,
+]
+
 /** Primera fecha válida (no futura) de una línea; las mismas formas que reconoce el worker. */
 function dateIn(line: string): Date | null {
   const today = new Date()
@@ -42,7 +48,10 @@ function dateIn(line: string): Date | null {
 export function storyDetails(text: string): { headline: boolean; published: string | null } {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
   const first = lines[0] ?? ''
-  const headline = lines.length > 1 && first.length <= 200 && first.split(/\s+/).length >= 3 && !dateIn(first)
+  // Como el worker: al menos tres palabras sin contar fechas ("CAMPS JASON RICARDO 11/08/2026" sirve).
+  const withoutDates = DATE_FORMS.reduce((line, form) => line.replace(form, ' '), first)
+  const words = withoutDates.match(/\p{L}{2,}/gu) ?? []
+  const headline = lines.length > 1 && first.length <= 200 && words.length >= 3
   let best: { rank: number; date: Date } | null = null
   for (const line of lines.slice(0, 15)) {
     if (line.length > 120) continue
