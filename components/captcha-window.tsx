@@ -53,7 +53,9 @@ export function CaptchaWindow({
   const bounds = useRef<HTMLDivElement>(null)
 
   return (
-    <div ref={bounds} className="pointer-events-none fixed inset-0 z-50 flex items-end justify-end p-3 sm:p-5">
+    // La ventana y la pastilla van ancladas a la misma esquina (una encima de la otra): antes compartían
+    // una fila y, al minimizar, la pastilla empujaba la ventana hacia la izquierda mientras se iba.
+    <div ref={bounds} className="pointer-events-none fixed inset-0 z-50">
       <AnimatePresence>
         {active && open && (
           <motion.div
@@ -66,12 +68,13 @@ export function CaptchaWindow({
             dragConstraints={bounds}
             dragMomentum={false}
             dragElastic={0.06}
-            initial={{ opacity: 0, y: 48, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 24, scale: 0.96, transition: { duration: 0.18 } }}
-            transition={{ type: 'spring', stiffness: 260, damping: 26 }}
-            style={{ width: VIEW_W * scale }}
-            className="pointer-events-auto overflow-hidden rounded-xl border border-input bg-card shadow-[0_30px_70px_-20px_rgba(8,10,28,0.65)]"
+            // Crece desde la esquina de la pastilla y, al minimizar, se encoge y se desvanece hacia ella.
+            initial={{ opacity: 0, scale: 0.85 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}
+            transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+            style={{ width: VIEW_W * scale, transformOrigin: 'bottom right' }}
+            className="pointer-events-auto absolute right-3 bottom-3 overflow-hidden rounded-xl border border-input bg-card shadow-[0_30px_70px_-20px_rgba(8,10,28,0.65)] sm:right-5 sm:bottom-5"
           >
             <div
               onPointerDown={(event) => controls.start(event)}
@@ -132,10 +135,12 @@ export function CaptchaWindow({
             key="pill"
             type="button"
             onClick={() => onOpenChange(true)}
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16, transition: { duration: 0.15 } }}
-            className="pointer-events-auto flex h-11 items-center gap-2.5 rounded-full bg-primary pr-4 pl-3.5 text-sm font-medium text-primary-foreground shadow-[0_14px_30px_-12px_rgba(47,60,192,0.8)]"
+            // Aparece cuando la ventana ya se está guardando en la misma esquina.
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1, transition: { delay: 0.08, duration: 0.2 } }}
+            exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.12 } }}
+            style={{ transformOrigin: 'bottom right' }}
+            className="pointer-events-auto absolute right-3 bottom-3 flex h-11 items-center gap-2.5 rounded-full bg-primary pr-4 pl-3.5 text-sm font-medium text-primary-foreground shadow-[0_14px_30px_-12px_rgba(47,60,192,0.8)] sm:right-5 sm:bottom-5"
           >
             <ShieldCheck className="size-4" aria-hidden="true" />
             Needs your verification
