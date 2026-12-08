@@ -1,16 +1,18 @@
 'use client'
 
 import { motion } from 'framer-motion'
-import { Check, Copy, ExternalLink, FileText, RotateCcw, Scale, SearchCheck, X } from 'lucide-react'
+import { Check, Copy, ExternalLink, FileText, RotateCcw, Scale, SearchCheck } from 'lucide-react'
 import { useState } from 'react'
 import { CopyChip } from '@/components/copy-chip'
 import { JailRecord } from '@/components/jail-record'
+import { CaseRow } from '@/components/case-row'
 import { NoSuspectCard } from '@/components/no-suspect'
+import { NotFoundCard } from '@/components/not-found'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { plainDate, uniqueNames } from '@/lib/format'
 import { pdfUrl } from '@/lib/jobs'
 import { missingInfo } from '@/lib/missing'
-import type { ClosestCase, Job, JobStatus, ManualSearch, PersonSearched } from '@/lib/types'
+import type { Job, JobStatus, ManualSearch, PersonSearched } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const OUTCOME: Partial<Record<JobStatus, { title: string; help: string; retry?: boolean }>> = {
@@ -128,49 +130,6 @@ function Searched({ people }: { people: PersonSearched[] }) {
 }
 
 /** El caso que más se acercó sin alcanzar el mínimo: para revisarlo a mano, no se descarga. */
-function Closest({ closest }: { closest: ClosestCase }) {
-  const opened = closest.filed_date ? `opened ${plainDate(closest.filed_date)}` : null
-  const about = [closest.defendant, closest.case_type, opened].filter(Boolean).join(', ')
-  const score = Math.min(100, Math.max(0, closest.score))
-  return (
-    <div className="mt-4 border-t border-dashed border-border pt-4">
-      <p className="text-sm text-muted-foreground">
-        {closest.wide ? 'Possible match found without date limits' : 'Closest case on the portal'}
-      </p>
-      <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <span className="case-number text-[1.05rem]">{closest.case_number}</span>
-        {about && <span className="text-sm text-muted-foreground">{about}</span>}
-      </p>
-      <div className="mt-2.5 max-w-sm">
-        <div className="flex items-baseline justify-between text-sm">
-          <span className="text-muted-foreground">Match with the story</span>
-          <span className="tabular font-semibold">{score}%</span>
-        </div>
-        {/* Gris, no el azul de "encontrado": no alcanzó el mínimo. */}
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-          <div className="h-full rounded-full bg-muted-foreground" style={{ width: `${score}%` }} />
-        </div>
-      </div>
-      {closest.checks.length > 0 && (
-        <ul className="mt-3 max-w-[60ch] list-disc space-y-1 pl-5 text-[0.95rem]">
-          {closest.checks.map((check, i) => (
-            <li key={i} className={check.ok ? 'marker:text-seal' : 'marker:text-destructive'}>
-              <span className="sr-only">{check.ok ? 'Matches: ' : 'Doesn’t match: '}</span>
-              {check.text}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="mt-3 max-w-[60ch] text-sm text-muted-foreground">
-        {closest.wide
-          ? 'Same name and similar charges, but outside the story’s dates. Check when it was opened before using it in a request.'
-          : 'Not enough to confirm it’s the same case. Check it on the portal before using it in a request.'}
-      </p>
-      <CopyButton text={closest.case_number} plain />
-    </div>
-  )
-}
-
 function Folder({ job }: { job: Job }) {
   const [opening, setOpening] = useState<'main' | 'support' | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -567,72 +526,6 @@ function ManualSearchCard({ job, search, onRetry }: { job: Job; search: ManualSe
   )
 }
 
-/** Un caso empatado: número, de quién, tipo y apertura, qué coincidió y qué no, % y copiar. */
-function TiedRow({ tied }: { tied: ClosestCase }) {
-  const [copied, setCopied] = useState(false)
-  const score = Math.min(100, Math.max(0, tied.score))
-  const about = [tied.defendant, tied.case_type, tied.filed_date ? `opened ${plainDate(tied.filed_date)}` : null]
-    .filter(Boolean)
-    .join(' · ')
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(tied.case_number)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1800)
-    } catch {
-      /* sin permiso de portapapeles: el número sigue visible para copiarlo a mano */
-    }
-  }
-  return (
-    <li className="flex flex-col gap-3 rounded-xl border bg-card px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <span className="case-number text-[1.05rem]">{tied.case_number}</span>
-          {about && <span className="text-sm text-muted-foreground">{about}</span>}
-        </p>
-        {tied.checks.length > 0 && (
-          <ul className="mt-2 flex flex-wrap gap-1.5">
-            {tied.checks.map((check, i) => (
-              <li
-                key={i}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs',
-                  check.ok ? 'border-seal/35 text-seal' : 'border-destructive/35 text-destructive',
-                )}
-              >
-                {check.ok ? (
-                  <Check className="size-3" strokeWidth={2.6} aria-hidden="true" />
-                ) : (
-                  <X className="size-3" strokeWidth={2.6} aria-hidden="true" />
-                )}
-                <span className="sr-only">{check.ok ? 'Matches: ' : 'Doesn’t match: '}</span>
-                {check.text}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-3 sm:w-28 sm:flex-col sm:items-end sm:gap-2">
-        <div className="flex min-w-24 flex-1 flex-col gap-1.5 sm:w-full sm:flex-none">
-          <p className="flex items-baseline gap-1.5 sm:justify-end">
-            <span className="tabular font-semibold">{score}%</span>
-            <span className="text-xs text-muted-foreground">match</span>
-          </p>
-          {/* Gris, como "el caso más cercano": ninguno alcanzó para elegirlo. */}
-          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-muted-foreground" style={{ width: `${score}%` }} />
-          </div>
-        </div>
-        <Button variant="outline" className="h-8 gap-1.5 px-2.5 text-[0.8rem]" onClick={() => void copy()}>
-          {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-          {copied ? 'Copied' : 'Copy'}
-          <span className="sr-only"> case number {tied.case_number}</span>
-        </Button>
-      </div>
-    </li>
-  )
-}
-
 /** Varios casos empatados: qué datos destraban el empate, cuáles empataron y otra nota o buscar de nuevo. */
 function AmbiguousCard({
   job,
@@ -682,7 +575,7 @@ function AmbiguousCard({
           </div>
           <ul className="space-y-2.5">
             {tied.map((t) => (
-              <TiedRow key={t.case_number} tied={t} />
+              <CaseRow key={t.case_number} row={t} />
             ))}
           </ul>
           <p className="mt-3 max-w-[64ch] text-sm text-muted-foreground">
@@ -722,6 +615,8 @@ export function CaseFile({
   if (job.status === 'ambiguous')
     return <AmbiguousCard job={job} onRetry={() => onRetry(job.article_url)} onAnotherStory={onAnotherStory} />
   if (job.status === 'no_suspect') return <NoSuspectCard job={job} onAnotherStory={onAnotherStory} />
+  if (job.status === 'not_found')
+    return <NotFoundCard job={job} onRetry={() => onRetry(job.article_url)} onAnotherStory={onAnotherStory} />
   // Escambia con el portal bloqueado: el arresto según la cárcel, en su propia ficha.
   if (job.status === 'no_document' && job.jail_booking)
     return <JailRecord booking={job.jail_booking} onRetry={() => onRetry(job.article_url)} />
@@ -740,8 +635,8 @@ export function CaseFile({
   const detail = (job.status !== 'unreadable' && job.status_detail?.trim()) || outcome.help
   const { text: help, counties } = job.status === 'unsupported' ? splitCoverage(detail) : { text: detail, counties: [] }
   const people = job.people_searched ?? []
-  // A quiénes se buscó: siempre si no hubo caso; en los demás, solo si fueron varios.
-  const showSearched = people.length > 0 && (job.status === 'not_found' || people.length > 1)
+  // A quiénes se buscó, si fueron varios ("not found" tiene su tarjeta, con dónde se buscó).
+  const showSearched = people.length > 1
   // Caso encontrado pero el portal no entrega ahora docket o documentos (caída de su lado):
   // el worker lo dice con "Try again", y vale la pena reintentar más tarde.
   const retry = outcome.retry || (job.status === 'no_document' && /try again/i.test(help))
@@ -776,7 +671,6 @@ export function CaseFile({
           {job.agency_case_number && <CopyButton text={job.agency_case_number} what="report number" plain />}
         </div>
       )}
-      {job.status === 'not_found' && job.closest_case && <Closest closest={job.closest_case} />}
       {retry && (
         <Button variant="outline" className="mt-4 h-9 gap-2 px-3.5" onClick={() => onRetry(job.article_url)}>
           <RotateCcw className="size-3.5" aria-hidden="true" />
