@@ -36,9 +36,14 @@ export function checkLink(raw: string): { url: string } | { error: string } {
 export function LinkForm({
   busy,
   onSubmit,
+  inputRef,
+  placeholder = 'https://www.wesh.com/article/…',
 }: {
   busy: boolean
   onSubmit: (url: string) => Promise<void>
+  // Para llevar el foco al campo desde otra parte (p. ej. "Search with another story").
+  inputRef?: React.Ref<HTMLInputElement>
+  placeholder?: string
 }) {
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -97,11 +102,12 @@ export function LinkForm({
           <Link2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
             id={inputId}
+            ref={inputRef}
             type="url"
             inputMode="url"
             autoComplete="off"
             spellCheck={false}
-            placeholder="https://www.wesh.com/article/…"
+            placeholder={placeholder}
             value={value}
             onChange={(e) => {
               setValue(e.target.value)

@@ -1,7 +1,7 @@
 'use client'
 
 import { motion } from 'framer-motion'
-import { Check, Copy, ExternalLink, FileText, RotateCcw } from 'lucide-react'
+import { Check, Copy, ExternalLink, FileText, RotateCcw, Scale, SearchCheck, X } from 'lucide-react'
 import { useState } from 'react'
 import { CopyChip } from '@/components/copy-chip'
 import { JailRecord } from '@/components/jail-record'
@@ -566,8 +566,160 @@ function ManualSearchCard({ job, search, onRetry }: { job: Job; search: ManualSe
   )
 }
 
-export function CaseFile({ job, onRetry }: { job: Job; onRetry: (url: string) => void }) {
+/** Un caso empatado: número, de quién, tipo y apertura, qué coincidió y qué no, % y copiar. */
+function TiedRow({ tied }: { tied: ClosestCase }) {
+  const [copied, setCopied] = useState(false)
+  const score = Math.min(100, Math.max(0, tied.score))
+  const about = [tied.defendant, tied.case_type, tied.filed_date ? `opened ${plainDate(tied.filed_date)}` : null]
+    .filter(Boolean)
+    .join(' · ')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(tied.case_number)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1800)
+    } catch {
+      /* sin permiso de portapapeles: el número sigue visible para copiarlo a mano */
+    }
+  }
+  return (
+    <li className="flex flex-col gap-3 rounded-xl border bg-card px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <span className="case-number text-[1.05rem]">{tied.case_number}</span>
+          {about && <span className="text-sm text-muted-foreground">{about}</span>}
+        </p>
+        {tied.checks.length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {tied.checks.map((check, i) => (
+              <li
+                key={i}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs',
+                  check.ok ? 'border-seal/35 text-seal' : 'border-destructive/35 text-destructive',
+                )}
+              >
+                {check.ok ? (
+                  <Check className="size-3" strokeWidth={2.6} aria-hidden="true" />
+                ) : (
+                  <X className="size-3" strokeWidth={2.6} aria-hidden="true" />
+                )}
+                <span className="sr-only">{check.ok ? 'Matches: ' : 'Doesn’t match: '}</span>
+                {check.text}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="flex shrink-0 items-center gap-3 sm:w-28 sm:flex-col sm:items-end sm:gap-2">
+        <div className="flex min-w-24 flex-1 flex-col gap-1.5 sm:w-full sm:flex-none">
+          <p className="flex items-baseline gap-1.5 sm:justify-end">
+            <span className="tabular font-semibold">{score}%</span>
+            <span className="text-xs text-muted-foreground">match</span>
+          </p>
+          {/* Gris, como "el caso más cercano": ninguno alcanzó para elegirlo. */}
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+            <div className="h-full rounded-full bg-muted-foreground" style={{ width: `${score}%` }} />
+          </div>
+        </div>
+        <Button variant="outline" className="h-8 gap-1.5 px-2.5 text-[0.8rem]" onClick={() => void copy()}>
+          {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+          {copied ? 'Copied' : 'Copy'}
+          <span className="sr-only"> case number {tied.case_number}</span>
+        </Button>
+      </div>
+    </li>
+  )
+}
+
+/** Varios casos empatados: qué datos destraban el empate, cuáles empataron y otra nota o buscar de nuevo. */
+function AmbiguousCard({
+  job,
+  onRetry,
+  onAnotherStory,
+}: {
+  job: Job
+  onRetry: () => void
+  onAnotherStory?: () => void
+}) {
+  const tied = job.tied_cases ?? []
+  const people = job.people_searched ?? []
+  // El condado donde se empató (con varias personas, el de la que dio este resultado).
+  const county =
+    people.find((person) => person.status === 'ambiguous')?.county ??
+    (job.extraction?.county ? `${job.extraction.county.trim().replace(/\s+county$/i, '')} County` : null)
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+      className="rounded-xl border border-dashed border-input px-5 py-5"
+    >
+      <div className="flex items-start gap-3.5">
+        <span className="grid size-10 shrink-0 place-items-center rounded-[0.7rem] bg-primary/15 text-primary">
+          <Scale className="size-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="font-display text-xl leading-snug font-medium">Several cases match and none stands out</h2>
+          <p className="mt-1.5 max-w-[62ch] text-[0.95rem] text-muted-foreground">
+            The story doesn’t give enough detail to tell them apart. A story that gives the{' '}
+            <span className="font-medium text-foreground">arrest date</span>, the{' '}
+            <span className="font-medium text-foreground">charges</span> or the{' '}
+            <span className="font-medium text-foreground">arresting agency</span> usually does.
+          </p>
+          {people.length > 1 && <Searched people={people} />}
+        </div>
+      </div>
+
+      {tied.length > 0 && (
+        <div className="mt-5 border-t border-dashed border-border pt-4">
+          <div className="mb-2.5 flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
+            <span>{county ? `Tied on the ${county} portal` : 'Tied on the portal'}</span>
+            <span className="rounded-full border border-input px-2 py-0.5 text-xs">
+              {tied.length} {tied.length === 1 ? 'case' : 'cases'}
+            </span>
+          </div>
+          <ul className="space-y-2.5">
+            {tied.map((t) => (
+              <TiedRow key={t.case_number} tied={t} />
+            ))}
+          </ul>
+          <p className="mt-3 max-w-[64ch] text-sm text-muted-foreground">
+            Check them on the portal before using one in a request: the search couldn’t tell which one is the arrest in
+            the story.
+          </p>
+        </div>
+      )}
+
+      <div className="mt-5 flex flex-wrap gap-2">
+        {onAnotherStory && (
+          <Button className="h-9 gap-2 px-3.5" onClick={onAnotherStory}>
+            <SearchCheck className="size-4" aria-hidden="true" />
+            Search with another story
+          </Button>
+        )}
+        <Button variant="outline" className="h-9 gap-2 px-3.5" onClick={onRetry}>
+          <RotateCcw className="size-3.5" aria-hidden="true" />
+          Search again
+        </Button>
+      </div>
+    </motion.section>
+  )
+}
+
+export function CaseFile({
+  job,
+  onRetry,
+  onAnotherStory,
+}: {
+  job: Job
+  onRetry: (url: string) => void
+  // Lleva al campo del link para buscar con otra nota del mismo arresto.
+  onAnotherStory?: () => void
+}) {
   if (job.status === 'found') return <Folder job={job} />
+  if (job.status === 'ambiguous')
+    return <AmbiguousCard job={job} onRetry={() => onRetry(job.article_url)} onAnotherStory={onAnotherStory} />
   // Escambia con el portal bloqueado: el arresto según la cárcel, en su propia ficha.
   if (job.status === 'no_document' && job.jail_booking)
     return <JailRecord booking={job.jail_booking} onRetry={() => onRetry(job.article_url)} />

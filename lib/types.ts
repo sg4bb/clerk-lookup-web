@@ -168,6 +168,8 @@ export interface Job {
   support_pdf_path?: string | null
   people_searched?: PersonSearched[] | null
   closest_case?: ClosestCase | null
+  // Varios casos empatados (ambiguous), de mayor a menor coincidencia (sql/009 del worker).
+  tied_cases?: ClosestCase[] | null
   // Número de reporte de la agencia que el portal anota en el docket (sql/005).
   agency_case_number?: string | null
   jail_booking?: JailBooking | null

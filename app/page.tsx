@@ -3,7 +3,7 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { LogOut } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Brand } from '@/components/brand'
 import { CaptchaWindow } from '@/components/captcha-window'
 import { CaseFile } from '@/components/case-file'
@@ -28,6 +28,9 @@ export default function Home() {
   const [viewKey, setViewKey] = useState<string | null>(null)
   // Mientras el cuadro del texto pegado se cierra, la ficha del resultado anterior se retira.
   const [handoff, setHandoff] = useState(false)
+  // "Search with another story" (varios casos empatados): el campo del link, con su texto de ayuda propio.
+  const linkInput = useRef<HTMLInputElement>(null)
+  const [anotherStory, setAnotherStory] = useState(false)
   const [captchaOpen, setCaptchaOpen] = useState(true)
   const { job, missing } = useJob(session.state === 'in' ? activeId : null, seed)
   const running = Boolean(job && !isFinal(job.status))
@@ -70,6 +73,7 @@ export default function Home() {
 
   async function start(url: string, text?: string) {
     const created = await createJob(url, text)
+    setAnotherStory(false)
     setSeed(created)
     select(created.id)
   }
@@ -133,7 +137,12 @@ export default function Home() {
               the county where it happened, and you get the arrest affidavit or incident report as a PDF.
             </p>
             <div className="mt-8">
-              <LinkForm busy={running} onSubmit={start} />
+              <LinkForm
+                busy={running}
+                onSubmit={start}
+                inputRef={linkInput}
+                placeholder={anotherStory ? 'Paste the link to another story about this arrest' : undefined}
+              />
             </div>
           </motion.div>
 
@@ -158,7 +167,15 @@ export default function Home() {
                       transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
                     >
                       {/* "Search again" de una búsqueda hecha con texto pegado lo vuelve a mandar. */}
-                      <CaseFile job={job} onRetry={(url) => void start(url, job.article_text?.trim() || undefined)} />
+                      <CaseFile
+                        job={job}
+                        onRetry={(url) => void start(url, job.article_text?.trim() || undefined)}
+                        onAnotherStory={() => {
+                          setAnotherStory(true)
+                          window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+                          linkInput.current?.focus({ preventScroll: true })
+                        }}
+                      />
                     </motion.div>
                   )}
                 </AnimatePresence>
