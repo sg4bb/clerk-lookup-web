@@ -42,6 +42,8 @@ export interface Extraction {
   agency: string | null
   charges: string[]
   summary?: string | null
+  // "no_suspect": los nombres que leyó la IA y la nota no escribe así (los agrega el worker).
+  misread_names?: string[] | null
 }
 
 // Una persona del artículo que el worker buscó en el portal (sql/004 del worker).

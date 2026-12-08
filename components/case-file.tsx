@@ -5,6 +5,7 @@ import { Check, Copy, ExternalLink, FileText, RotateCcw, Scale, SearchCheck, X }
 import { useState } from 'react'
 import { CopyChip } from '@/components/copy-chip'
 import { JailRecord } from '@/components/jail-record'
+import { NoSuspectCard } from '@/components/no-suspect'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { plainDate, uniqueNames } from '@/lib/format'
 import { pdfUrl } from '@/lib/jobs'
@@ -720,6 +721,7 @@ export function CaseFile({
   if (job.status === 'found') return <Folder job={job} />
   if (job.status === 'ambiguous')
     return <AmbiguousCard job={job} onRetry={() => onRetry(job.article_url)} onAnotherStory={onAnotherStory} />
+  if (job.status === 'no_suspect') return <NoSuspectCard job={job} onAnotherStory={onAnotherStory} />
   // Escambia con el portal bloqueado: el arresto según la cárcel, en su propia ficha.
   if (job.status === 'no_document' && job.jail_booking)
     return <JailRecord booking={job.jail_booking} onRetry={() => onRetry(job.article_url)} />
