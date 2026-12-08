@@ -1,7 +1,23 @@
 'use client'
 
 import { motion } from 'framer-motion'
-import { Check, Copy, ExternalLink, FileText, RotateCcw, Scale, SearchCheck } from 'lucide-react'
+import {
+  Check,
+  CircleSlash,
+  Copy,
+  ExternalLink,
+  FileText,
+  FileX,
+  Hand,
+  MapPinned,
+  MapPinOff,
+  RotateCcw,
+  Scale,
+  SearchCheck,
+  TimerOff,
+  Unplug,
+  type LucideIcon,
+} from 'lucide-react'
 import { useState } from 'react'
 import { CopyChip } from '@/components/copy-chip'
 import { JailRecord } from '@/components/jail-record'
@@ -14,6 +30,28 @@ import { pdfUrl } from '@/lib/jobs'
 import { missingInfo } from '@/lib/missing'
 import type { Job, JobStatus, ManualSearch, PersonSearched } from '@/lib/types'
 import { cn } from '@/lib/utils'
+
+// La tarjeta general: un ícono, un color y una etiqueta según el resultado (el texto sale de OUTCOME).
+type Tone = 'danger' | 'warning' | 'muted' | 'accent'
+const TONE: Record<Tone, { badge: string; dot: string }> = {
+  danger: { badge: 'border-destructive/30 bg-destructive/10 text-destructive', dot: 'bg-destructive' },
+  warning: {
+    badge: 'border-amber-500/30 bg-amber-400/10 text-amber-700 dark:text-amber-300',
+    dot: 'bg-amber-500 dark:bg-amber-300',
+  },
+  muted: { badge: 'border-input bg-muted text-muted-foreground', dot: 'bg-muted-foreground' },
+  accent: { badge: 'border-primary/25 bg-primary/10 text-primary', dot: 'bg-primary' },
+}
+const LOOK: Partial<Record<JobStatus, { icon: LucideIcon; tone: Tone; label: string }>> = {
+  error: { icon: Unplug, tone: 'danger', label: 'Search stopped' },
+  cancelled: { icon: CircleSlash, tone: 'muted', label: 'Search stopped' },
+  captcha_timeout: { icon: TimerOff, tone: 'warning', label: 'Verification expired' },
+  unreadable: { icon: FileX, tone: 'warning', label: 'Article not read' },
+  unsupported: { icon: MapPinOff, tone: 'accent', label: 'Outside coverage' },
+  unknown_location: { icon: MapPinned, tone: 'accent', label: 'Location unclear' },
+  no_document: { icon: FileText, tone: 'accent', label: 'Case located' },
+  manual_search: { icon: Hand, tone: 'accent', label: 'Search by hand' },
+}
 
 const OUTCOME: Partial<Record<JobStatus, { title: string; help: string; retry?: boolean }>> = {
   no_document: {
@@ -311,14 +349,25 @@ function Coverage({ counties }: { counties: string[] }) {
 
 // Los mensajes del worker pueden traer la dirección del portal (documentos que se piden al Clerk,
 // St. Lucie): se muestra como enlace con el nombre del sitio.
-function WithLinks({ text }: { text: string }) {
+function WithLinks({ text, strong = false }: { text: string; strong?: boolean }) {
   const parts = text.split(/(https?:\/\/[^\s)]+)/g)
   return (
     <>
       {parts.map((part, i) =>
         /^https?:\/\//.test(part) ? (
-          <a key={i} href={part} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+          <a
+            key={i}
+            href={part}
+            target="_blank"
+            rel="noreferrer"
+            className={
+              strong
+                ? 'inline-flex items-center gap-1 font-medium break-all text-primary underline decoration-1 underline-offset-[3px]'
+                : 'underline underline-offset-2'
+            }
+          >
             {new URL(part).hostname}
+            {strong && <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />}
           </a>
         ) : (
           part
@@ -630,6 +679,7 @@ export function CaseFile({
 
   const outcome = OUTCOME[job.status]
   if (!outcome) return null
+  const look = LOOK[job.status] ?? LOOK.error!
   // El worker escribe el motivo exacto en status_detail; si falta, se usa el texto general.
   // En "no se pudo leer" el motivo ya está en la secuencia, junto al cuadro para pegar el texto.
   const detail = (job.status !== 'unreadable' && job.status_detail?.trim()) || outcome.help
@@ -645,11 +695,22 @@ export function CaseFile({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
-      className="rounded-xl border border-dashed border-input px-5 py-5"
+      className="rounded-2xl border bg-card px-5 py-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_22px_40px_-26px_rgba(20,26,51,0.6)] sm:px-6"
     >
-      <h2 className="font-display text-xl leading-snug font-medium">{outcome.title}</h2>
-      <p className="mt-1.5 max-w-[60ch] text-[0.95rem] text-muted-foreground">
-        <WithLinks text={help} />
+      <div className="flex items-center gap-3">
+        <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl border sm:size-11', TONE[look.tone].badge)}>
+          <look.icon className="size-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <p className="flex items-center gap-1.5 text-[0.78rem] text-muted-foreground">
+            <span className={cn('size-1.5 shrink-0 rounded-full', TONE[look.tone].dot)} aria-hidden="true" />
+            {look.label}
+          </p>
+          <h2 className="font-display text-[1.3rem] leading-tight font-medium text-balance sm:text-2xl">{outcome.title}</h2>
+        </div>
+      </div>
+      <p className="mt-3 max-w-[62ch] text-[0.95rem] text-muted-foreground">
+        <WithLinks text={help} strong />
       </p>
       {counties.length > 0 && <Coverage counties={counties} />}
       {showSearched && <Searched people={people} />}
