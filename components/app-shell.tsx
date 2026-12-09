@@ -21,7 +21,6 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Brand, BrandMark } from '@/components/brand'
-import { SiteFooter } from '@/components/site-footer'
 import { signOut, type Role } from '@/lib/auth'
 import { useTheme, type ThemeChoice } from '@/lib/theme'
 import { cn } from '@/lib/utils'
@@ -501,7 +500,6 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         </header>
 
         <div className="relative flex flex-1 flex-col">{children}</div>
-        <SiteFooter />
       </div>
 
       <AnimatePresence>
