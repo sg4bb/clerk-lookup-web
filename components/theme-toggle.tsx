@@ -1,30 +1,15 @@
 'use client'
 
 import { Moon, Sun } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useTheme } from '@/lib/theme'
 
+/** El botón de tema del login: alterna claro y oscuro (la barra lateral tiene además "System"). */
 export function ThemeToggle() {
-  const [dark, setDark] = useState(false)
-
-  useEffect(() => {
-    setDark(document.documentElement.classList.contains('dark'))
-  }, [])
-
-  function toggle() {
-    const next = !dark
-    setDark(next)
-    document.documentElement.classList.toggle('dark', next)
-    try {
-      window.localStorage.setItem('cl-theme', next ? 'dark' : 'light')
-    } catch {
-      /* el tema vale solo para esta visita */
-    }
-  }
-
+  const { dark, setChoice } = useTheme()
   return (
     <button
       type="button"
-      onClick={toggle}
+      onClick={() => setChoice(dark ? 'light' : 'dark')}
       aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
       className="grid size-9 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
     >

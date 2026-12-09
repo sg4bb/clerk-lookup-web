@@ -1,18 +1,15 @@
 'use client'
 
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { LogOut } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { Brand } from '@/components/brand'
+import { AppShell } from '@/components/app-shell'
 import { CaptchaWindow } from '@/components/captcha-window'
 import { CaseFile } from '@/components/case-file'
 import { Docket, type PasteHandlers } from '@/components/docket'
 import { History } from '@/components/history'
 import { LinkForm } from '@/components/link-form'
-import { SiteFooter } from '@/components/site-footer'
-import { ThemeToggle } from '@/components/theme-toggle'
-import { signOut, useSession } from '@/lib/auth'
+import { useSession } from '@/lib/auth'
 import { createJob, useHistory, useJob } from '@/lib/jobs'
 import { isFinal, type Job } from '@/lib/types'
 
@@ -95,32 +92,7 @@ export default function Home() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative flex min-h-dvh flex-col">
-        <div aria-hidden="true" className="ruled pointer-events-none absolute inset-x-0 top-0 h-[26rem]" />
-
-        <header className="relative mx-auto flex h-16 w-full max-w-3xl items-center justify-between px-5">
-          <Brand />
-          <div className="flex items-center gap-1">
-            <span className="mr-2 hidden items-center gap-2 text-sm text-muted-foreground sm:flex">
-              <span className="max-w-56 truncate">{session.email}</span>
-              {session.role === 'admin' && (
-                <span className="rounded-full border border-primary/40 px-2 py-0.5 text-xs font-medium text-primary">
-                  Admin
-                </span>
-              )}
-            </span>
-            <ThemeToggle />
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              className="flex h-9 items-center gap-2 rounded-md px-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <LogOut className="size-4" aria-hidden="true" />
-              Sign out
-            </button>
-          </div>
-        </header>
-
+      <AppShell user={{ email: session.email, role: session.role }}>
         <main className="relative mx-auto w-full max-w-3xl flex-1 px-5 pb-20">
 
           <motion.div
@@ -183,15 +155,14 @@ export default function Home() {
             )}
           </AnimatePresence>
 
-          <div className="mt-14">
+          {/* "Past searches" de la barra lateral baja hasta aquí (hasta que exista /history). */}
+          <div id="history" className="mt-14 scroll-mt-20">
             <History jobs={jobs} loading={loading} activeId={activeId} onSelect={select} />
           </div>
         </main>
 
-        <SiteFooter />
-
         <CaptchaWindow job={job} open={captchaOpen} onOpenChange={setCaptchaOpen} />
-      </div>
+      </AppShell>
     </MotionConfig>
   )
 }
