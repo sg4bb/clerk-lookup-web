@@ -12,6 +12,7 @@ import {
   PanelLeftOpen,
   Search,
   Sun,
+  Users,
   X,
   type LucideIcon,
 } from 'lucide-react'
@@ -29,8 +30,8 @@ import { cn } from '@/lib/utils'
  * El marco de las páginas con sesión: barra lateral fija en escritorio (plegable a solo íconos) y, en
  * pantallas angostas, una franja arriba con ☰ que abre la misma barra como cajón.
  *
- * Las secciones se suman por etapas: Team (admins) y Your account llegan con sus páginas; mientras no
- * exista /history, "Past searches" baja a la lista de la página de búsqueda.
+ * Las secciones se suman por etapas: Team (solo admins) ya está; Your account llega con su página y,
+ * mientras no exista /history, "Past searches" baja a la lista de la página de búsqueda.
  */
 
 type Item = { href: string; label: string; icon: LucideIcon; match: (path: string) => boolean }
@@ -39,6 +40,8 @@ const WORKSPACE: Item[] = [
   { href: '/', label: 'Lookup', icon: Search, match: (p) => p === '/' },
   { href: '/#history', label: 'Past searches', icon: HistoryIcon, match: () => false },
 ]
+
+const ADMIN: Item[] = [{ href: '/team', label: 'Team', icon: Users, match: (p) => p === '/team' }]
 
 const COLLAPSED_KEY = 'cl-sidebar'
 const EASE = [0.2, 0.8, 0.2, 1] as const
@@ -370,6 +373,35 @@ function SidebarBody({
         {WORKSPACE.map((item) => (
           <NavLink key={item.label} item={item} active={item.match(path)} collapsed={collapsed} onNavigate={onNavigate} />
         ))}
+        {/* Solo para admins; aparece cuando llega el rol, sin empujar nada de lo de arriba. */}
+        <AnimatePresence initial={false}>
+          {user.role === 'admin' && (
+            <motion.div
+              key="admin"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.25, ease: EASE }}
+              className="flex flex-col gap-1"
+            >
+              <div className="relative mt-4 mb-1 flex h-5 items-center px-[15px]">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'absolute inset-x-[15px] top-1/2 h-px bg-border transition-opacity duration-300',
+                    collapsed ? 'opacity-100' : 'opacity-0',
+                  )}
+                />
+                <Fade hidden={collapsed} className="text-xs text-muted-foreground">
+                  Admin
+                </Fade>
+              </div>
+              {ADMIN.map((item) => (
+                <NavLink key={item.label} item={item} active={item.match(path)} collapsed={collapsed} onNavigate={onNavigate} />
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </nav>
 
       <div className="mt-auto flex flex-col gap-2">

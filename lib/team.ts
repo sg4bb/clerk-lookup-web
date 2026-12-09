@@ -1,0 +1,43 @@
+'use client'
+
+import type { Role } from './auth'
+import { supabase } from './supabase'
+import type { TeamResponse } from './team-types'
+
+/** Error de /api/team con el texto que ve el admin y el código HTTP (0 si no hubo respuesta). */
+export class TeamError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+  }
+}
+
+/** Llama a /api/team con el token de la sesión. Lanza TeamError con el texto que ve el admin. */
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { data } = await supabase().auth.getSession()
+  const token = data.session?.access_token
+  if (!token) throw new TeamError('Your session expired. Sign in again.', 401)
+  let res: Response
+  try {
+    res = await fetch(path, {
+      ...init,
+      headers: { ...init.headers, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      cache: 'no-store',
+    })
+  } catch {
+    throw new TeamError('Couldn’t reach the server. Check your connection and try again.', 0)
+  }
+  const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null
+  if (!res.ok) throw new TeamError(body?.error ?? 'Something went wrong. Try again in a moment.', res.status)
+  return body as T
+}
+
+export const loadTeam = () => call<TeamResponse>('/api/team')
+
+export const changeRole = (id: string, role: Role) =>
+  call<{ id: string; role: Role }>(`/api/team/${id}`, { method: 'PATCH', body: JSON.stringify({ role }) })
+
+export const deleteMember = (id: string, purge: boolean) =>
+  call<{ id: string; purged: boolean }>(`/api/team/${id}${purge ? '?purge=1' : ''}`, { method: 'DELETE' })
