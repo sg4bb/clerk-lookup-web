@@ -8,7 +8,7 @@ import { BrandMark } from '@/components/brand'
 import { SiteFooter } from '@/components/site-footer'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
-import { signIn, useSession } from '@/lib/auth'
+import { signIn, takeSessionEndedNotice, useSession } from '@/lib/auth'
 import { isConfigured } from '@/lib/supabase'
 
 const field =
@@ -22,6 +22,12 @@ export default function Login() {
   const [show, setShow] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
+  // Llegó aquí porque su sesión terminó sola (cerrada en otro lado o cuenta borrada).
+  const [ended, setEnded] = useState(false)
+
+  useEffect(() => {
+    if (takeSessionEndedNotice()) setEnded(true)
+  }, [])
 
   useEffect(() => {
     if (session.state === 'in') router.replace('/')
@@ -56,6 +62,18 @@ export default function Login() {
             <BrandMark className="size-10" />
             <h1 className="mt-6 font-display text-[2.5rem] leading-[1.05] font-medium tracking-tight">Clerk Lookup</h1>
             <p className="mt-2 text-[1.02rem] text-muted-foreground">From the news story to the case file.</p>
+
+            {ended && (
+              <motion.p
+                role="status"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: 0.25, ease: [0.2, 0.8, 0.2, 1] }}
+                className="mt-6 rounded-lg border border-input bg-card/70 px-3.5 py-2.5 text-sm text-muted-foreground"
+              >
+                Your session ended. Sign in again to keep going.
+              </motion.p>
+            )}
 
             <form
               onSubmit={submit}

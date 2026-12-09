@@ -36,6 +36,61 @@ function rememberRole(userId: string, role: Role) {
 }
 
 const ROLE_CHECK = 'cl-role-check'
+const SESSION_CHECK = 'cl-session-check'
+const ENDED_KEY = 'cl-session-ended'
+
+/**
+ * El pase que guarda el navegador sigue sirviendo un rato aunque la sesión se haya cerrado en otro
+ * lado o la cuenta se haya borrado. Por eso, de vez en cuando se confirma con Supabase que siga viva;
+ * si no, se cierra aquí y el login explica por qué.
+ */
+async function sessionStillValid(): Promise<boolean> {
+  const { error } = await supabase().auth.getUser()
+  if (!error) return true
+  if (error.name === 'AuthSessionMissingError') return false
+  // 401/403/404: sesión cerrada o cuenta borrada. Cualquier otra cosa (sin conexión, Supabase lento)
+  // no saca a nadie: se vuelve a probar en la próxima ocasión.
+  const status = (error as { status?: number }).status
+  return !(status === 401 || status === 403 || status === 404)
+}
+
+let lastSessionCheck = 0
+let checkingSession = false
+
+async function checkSession(force: boolean) {
+  if (checkingSession) return
+  if (!force && (document.visibilityState !== 'visible' || Date.now() - lastSessionCheck < 60_000)) return
+  checkingSession = true
+  lastSessionCheck = Date.now()
+  try {
+    if (await sessionStillValid()) return
+    try {
+      window.sessionStorage.setItem(ENDED_KEY, '1')
+    } catch {
+      /* sin almacenamiento: el login no muestra el aviso */
+    }
+    // Avisa a la página (SIGNED_OUT) y esta manda al login.
+    await supabase().auth.signOut({ scope: 'local' })
+  } finally {
+    checkingSession = false
+  }
+}
+
+/** Confirma ya la sesión con Supabase (p. ej. si el servidor respondió que venció). */
+export function recheckSession() {
+  window.dispatchEvent(new Event(SESSION_CHECK))
+}
+
+/** Para el login: true una sola vez si se llegó porque la sesión terminó sola. */
+export function takeSessionEndedNotice(): boolean {
+  try {
+    const ended = window.sessionStorage.getItem(ENDED_KEY) === '1'
+    window.sessionStorage.removeItem(ENDED_KEY)
+    return ended
+  } catch {
+    return false
+  }
+}
 
 /** Pide volver a leer el rol de la base de datos (p. ej. si el servidor dice que ya no eres admin). */
 export function recheckRole() {
@@ -70,6 +125,23 @@ export function useSession(): Session {
   }, [])
 
   const userId = base.state === 'in' ? base.userId : null
+
+  // Confirmar la sesión: al entrar (como mucho una vez por minuto entre páginas), al volver a la
+  // pestaña y cuando alguien lo pide con recheckSession().
+  useEffect(() => {
+    if (!userId) return
+    void checkSession(false)
+    const onReturn = () => void checkSession(false)
+    const onRequest = () => void checkSession(true)
+    window.addEventListener('focus', onReturn)
+    document.addEventListener('visibilitychange', onReturn)
+    window.addEventListener(SESSION_CHECK, onRequest)
+    return () => {
+      window.removeEventListener('focus', onReturn)
+      document.removeEventListener('visibilitychange', onReturn)
+      window.removeEventListener(SESSION_CHECK, onRequest)
+    }
+  }, [userId])
   useEffect(() => {
     if (!userId) {
       setRole(null)
@@ -109,7 +181,8 @@ export async function signIn(email: string, password: string): Promise<string | 
   return 'Couldn’t sign in. Check your connection and try again.'
 }
 
+/** Cierra la sesión solo en este navegador; las de otros dispositivos siguen abiertas. */
 export async function signOut(): Promise<void> {
   if (!isConfigured) return
-  await supabase().auth.signOut()
+  await supabase().auth.signOut({ scope: 'local' })
 }

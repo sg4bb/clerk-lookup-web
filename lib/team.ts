@@ -1,6 +1,6 @@
 'use client'
 
-import type { Role } from './auth'
+import { recheckSession, type Role } from './auth'
 import { supabase } from './supabase'
 import type { TeamResponse } from './team-types'
 
@@ -18,7 +18,10 @@ export class TeamError extends Error {
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const { data } = await supabase().auth.getSession()
   const token = data.session?.access_token
-  if (!token) throw new TeamError('Your session expired. Sign in again.', 401)
+  if (!token) {
+    recheckSession()
+    throw new TeamError('Your session expired. Sign in again.', 401)
+  }
   let res: Response
   try {
     res = await fetch(path, {
@@ -30,6 +33,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new TeamError('Couldn’t reach the server. Check your connection and try again.', 0)
   }
   const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null
+  // El servidor dice que la sesión ya no vale: se confirma y, si es así, se va al login.
+  if (res.status === 401) recheckSession()
   if (!res.ok) throw new TeamError(body?.error ?? 'Something went wrong. Try again in a moment.', res.status)
   return body as T
 }
