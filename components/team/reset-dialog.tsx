@@ -67,9 +67,6 @@ export function ResetDialog({
         </AnimatePresence>
       </div>
       <div className="flex justify-end gap-2 px-5 pb-5">
-        <button type="button" onClick={onClose} disabled={busy} className={cn(modalButton, 'border-input hover:bg-muted')}>
-          Cancel
-        </button>
         <button
           type="button"
           data-autofocus

@@ -188,14 +188,6 @@ function Panel({
 
       <div className="flex justify-end gap-2 px-5 pb-5">
         <button
-          type="button"
-          onClick={onClose}
-          disabled={busy}
-          className="h-9 rounded-lg border border-input px-3.5 text-sm font-medium transition-colors hover:bg-muted"
-        >
-          Cancel
-        </button>
-        <button
           type="submit"
           disabled={!matches || busy}
           className={cn(
