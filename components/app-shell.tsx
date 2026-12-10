@@ -1,6 +1,6 @@
 'use client'
 
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion'
 import {
   ArrowUp,
   ChevronsUpDown,
@@ -15,7 +15,6 @@ import {
   Sun,
   UserRound,
   Users,
-  X,
   type LucideIcon,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -430,14 +429,16 @@ function SidebarBody({
             Clerk Lookup
           </Fade>
         </Link>
+        {/* Sin ✕ a la vista (se cierra tocando fuera o deslizando a la izquierda). Para teclado y
+            lectores de pantalla queda este botón: solo se ve cuando recibe el foco. */}
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close menu"
-            className="grid size-9 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            data-drawer-close
+            className="sr-only rounded-md border border-input bg-card text-xs text-muted-foreground focus-visible:not-sr-only focus-visible:px-2.5 focus-visible:py-1.5"
           >
-            <X className="size-4" />
+            Close menu
           </button>
         )}
       </div>
@@ -511,6 +512,11 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     }
   })
   const [drawer, setDrawer] = useState(false)
+  const panel = useRef<HTMLElement>(null)
+  // Cuánto se arrastró el panel (en px, 0 o negativo). Va aparte de la posición del panel, que al
+  // entrar y salir se anima en porcentaje: así el fondo siempre recibe un número.
+  const dragged = useMotionValue(0)
+  const shade = useTransform(dragged, [-288, 0], [0, 1])
   const path = usePathname()
 
   function toggle() {
@@ -526,13 +532,20 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
 
   // El cajón se cierra al cambiar de página y con Escape; mientras está abierto, la página no se desplaza.
   useEffect(() => setDrawer(false), [path])
+  // Cada vez que se abre, el fondo arranca entero.
+  useEffect(() => {
+    if (drawer) dragged.set(0)
+  }, [drawer, dragged])
   useEffect(() => {
     if (!drawer) return
+    // El foco entra al panel (al botón de cerrar, que no se ve si se abrió con el dedo o el mouse).
+    const t = window.setTimeout(() => panel.current?.querySelector<HTMLElement>('[data-drawer-close]')?.focus(), 50)
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setDrawer(false)
     document.addEventListener('keydown', onKey)
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
+      window.clearTimeout(t)
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = overflow
     }
@@ -585,9 +598,13 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
               exit={{ opacity: 0 }}
               transition={{ duration: reduce ? 0 : 0.2 }}
               onClick={() => setDrawer(false)}
-              className="absolute inset-0 bg-[rgba(8,10,28,0.5)] backdrop-blur-[2px]"
-            />
+              className="absolute inset-0"
+            >
+              {/* El fondo se aclara a medida que el panel se arrastra hacia afuera. */}
+              <motion.div style={{ opacity: shade }} className="absolute inset-0 bg-[rgba(8,10,28,0.5)] backdrop-blur-[2px]" />
+            </motion.div>
             <motion.aside
+              ref={panel}
               role="dialog"
               aria-modal="true"
               aria-label="Menu"
@@ -595,6 +612,20 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 38 }}
+              // Deslizar hacia la izquierda lo cierra; si se suelta antes, vuelve a su lugar.
+              drag={reduce ? false : 'x'}
+              dragDirectionLock
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={{ left: 1, right: 0 }}
+              dragMomentum={false}
+              onDragStart={() => dragged.set(0)}
+              onDrag={(_, info) => dragged.set(Math.min(0, info.offset.x))}
+              onDragEnd={(_, info) => {
+                const width = panel.current?.offsetWidth ?? 288
+                if (info.offset.x < -width * 0.35 || info.velocity.x < -500) setDrawer(false)
+                else animate(dragged, 0, { type: 'spring', stiffness: 380, damping: 38 })
+              }}
+              style={{ touchAction: 'pan-y' }}
               className="absolute inset-y-0 left-0 w-[min(18rem,85vw)] border-r bg-card shadow-[0_24px_60px_-18px_rgba(8,10,28,0.6)]"
             >
               <SidebarBody
