@@ -1,13 +1,15 @@
 'use client'
 
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'framer-motion'
-import { CircleCheck, KeyRound, Mail, MailX, RotateCw, Trash2 } from 'lucide-react'
+import { CircleCheck, KeyRound, Loader2, Mail, MailX, RotateCw, Send, Trash2, UserPlus } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { recheckRole, type Role } from '@/lib/auth'
-import { changeRole, deleteMember, loadTeam, TeamError } from '@/lib/team'
+import { changeRole, deleteMember, inviteMember, loadTeam, resendInvite, sendReset, TeamError } from '@/lib/team'
 import type { MemberStatus, TeamMember } from '@/lib/team-types'
 import { cn } from '@/lib/utils'
 import { DeleteDialog, displayName } from './delete-dialog'
+import { InviteDialog } from './invite-dialog'
+import { ResetDialog } from './reset-dialog'
 import { LockedRole, RoleMenu } from './role-menu'
 
 const EASE = [0.2, 0.8, 0.2, 1] as const
@@ -99,6 +101,44 @@ function StatusChip({ member }: { member: TeamMember }) {
   )
 }
 
+const iconButton =
+  'grid size-8 place-items-center rounded-lg border border-input transition-colors disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-40 disabled:hover:border-input disabled:hover:bg-transparent'
+
+/** Invitación sin usar: volver a mandarla. Cuenta activa: mandar un enlace para cambiar la contraseña. */
+function LinkButton({
+  member,
+  me,
+  busy,
+  onResend,
+  onReset,
+}: {
+  member: TeamMember
+  me: boolean
+  busy: boolean
+  onResend: () => void
+  onReset: () => void
+}) {
+  const invited = member.status === 'invited' || member.status === 'invite_expired'
+  const label = me
+    ? 'Change your own password from your account'
+    : invited
+      ? `Resend the invite to ${displayName(member)}`
+      : `Send ${displayName(member)} a reset link`
+  const Icon = busy ? Loader2 : invited ? Send : KeyRound
+  return (
+    <button
+      type="button"
+      onClick={invited ? onResend : onReset}
+      disabled={me || busy}
+      aria-label={label}
+      title={me ? label : invited ? 'Resend invite' : 'Send reset link'}
+      className={cn(iconButton, 'text-muted-foreground hover:bg-muted hover:text-foreground', busy && 'disabled:opacity-100')}
+    >
+      <Icon className={cn('size-4', busy && 'animate-spin')} aria-hidden="true" />
+    </button>
+  )
+}
+
 function DeleteButton({ member, me, onDelete }: { member: TeamMember; me: boolean; onDelete: () => void }) {
   return (
     <button
@@ -107,7 +147,7 @@ function DeleteButton({ member, me, onDelete }: { member: TeamMember; me: boolea
       disabled={me}
       aria-label={me ? 'You can’t delete your own account' : `Delete ${displayName(member)}`}
       title={me ? 'You can’t delete your own account' : 'Delete user'}
-      className="grid size-8 place-items-center rounded-lg border border-input text-destructive transition-colors hover:border-destructive/50 hover:bg-destructive/10 disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-40 disabled:hover:border-input disabled:hover:bg-transparent"
+      className={cn(iconButton, 'text-destructive hover:border-destructive/50 hover:bg-destructive/10')}
     >
       <Trash2 className="size-4" aria-hidden="true" />
     </button>
@@ -187,7 +227,7 @@ function saveTeam(me: string, members: TeamMember[]) {
   }
 }
 
-const COLS = 'grid grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,1fr)_2rem] items-center gap-4 px-4'
+const COLS = 'grid grid-cols-[minmax(0,2.3fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_4.5rem] items-center gap-4 px-4'
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; me: string; members: TeamMember[] }
 
@@ -200,6 +240,9 @@ export function TeamView() {
   const [filter, setFilter] = useState<Filter>('all')
   const [busy, setBusy] = useState<string | null>(null)
   const [toDelete, setToDelete] = useState<TeamMember | null>(null)
+  const [toReset, setToReset] = useState<TeamMember | null>(null)
+  const [inviting, setInviting] = useState(false)
+  const [sending, setSending] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ id: number; text: string; bad?: boolean } | null>(null)
 
   const say = useCallback((text: string, bad = false) => setNotice({ id: Date.now(), text, bad }), [])
@@ -325,6 +368,70 @@ export function TeamView() {
     }
   }
 
+  /** Pone en la lista la versión que devolvió el servidor (o la agrega si es nueva). */
+  function upsertMember(member: TeamMember) {
+    setLoad((current) => {
+      if (current.state !== 'ready') return current
+      const exists = current.members.some((m) => m.id === member.id)
+      return {
+        ...current,
+        members: exists
+          ? current.members.map((m) => (m.id === member.id ? member : m))
+          : [...current.members, member],
+      }
+    })
+  }
+
+  async function onInvite(email: string, name: string, role: Role): Promise<string | null> {
+    try {
+      const { member } = await inviteMember(email, name, role)
+      setInviting(false)
+      upsertMember(member)
+      // Que se vea la fila nueva aunque hubiera otro filtro puesto.
+      setFilter((current) => (FILTERS.find((f) => f.value === current)!.test(member) ? current : 'all'))
+      say(`Invite sent to ${member.email}.`)
+      return null
+    } catch (error) {
+      if (error instanceof TeamError && error.status === 403) {
+        setInviting(false)
+        recheckRole()
+      }
+      return (error as Error).message
+    }
+  }
+
+  async function onResend(member: TeamMember) {
+    setSending(member.id)
+    try {
+      const { member: updated } = await resendInvite(member.id)
+      upsertMember(updated)
+      say(`Invite sent again to ${member.email}.`)
+    } catch (error) {
+      say((error as Error).message, true)
+      afterRejection(error, member)
+    } finally {
+      setSending(null)
+    }
+  }
+
+  async function onConfirmReset(member: TeamMember): Promise<string | null> {
+    try {
+      const { member: updated } = await sendReset(member.id)
+      setToReset(null)
+      upsertMember(updated)
+      say(`Reset link sent to ${member.email}.`)
+      return null
+    } catch (error) {
+      if (error instanceof TeamError && (error.status === 404 || error.status === 403)) {
+        setToReset(null)
+        say(error.status === 404 ? `${displayName(member)} was deleted.` : error.message, error.status === 403)
+        afterRejection(error, member)
+        return null
+      }
+      return (error as Error).message
+    }
+  }
+
   async function onConfirmDelete(member: TeamMember, purge: boolean): Promise<string | null> {
     try {
       await deleteMember(member.id, purge)
@@ -356,6 +463,36 @@ export function TeamView() {
     transition: MOVE,
   })
 
+  /** Junto a "Invite expired": el atajo para mandarla de nuevo. */
+  function resendLink(m: TeamMember) {
+    if (m.status !== 'invite_expired') return null
+    return (
+      <button
+        type="button"
+        onClick={() => void onResend(m)}
+        disabled={sending === m.id}
+        className="text-xs font-medium whitespace-nowrap text-primary underline-offset-2 hover:underline disabled:opacity-60"
+      >
+        {sending === m.id ? 'Sending…' : 'Resend'}
+      </button>
+    )
+  }
+
+  function actions(m: TeamMember, mine: boolean) {
+    return (
+      <>
+        <LinkButton
+          member={m}
+          me={mine}
+          busy={sending === m.id}
+          onResend={() => void onResend(m)}
+          onReset={() => setToReset(m)}
+        />
+        <DeleteButton member={m} me={mine} onDelete={() => setToDelete(m)} />
+      </>
+    )
+  }
+
   function roleCell(m: TeamMember, mine: boolean) {
     return mine ? (
       <LockedRole role={m.role} />
@@ -370,12 +507,22 @@ export function TeamView() {
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: reduce ? 0 : 0.55, ease: EASE }}
-        className="pt-12 sm:pt-16"
+        className="flex flex-col gap-5 pt-12 sm:flex-row sm:items-end sm:justify-between sm:pt-16"
       >
-        <h1 className="font-display text-[2.6rem] leading-[1.04] font-medium tracking-tight sm:text-[3.2rem]">Team</h1>
-        <p className="mt-3 max-w-[60ch] text-[1.02rem] leading-relaxed text-muted-foreground">
-          Everyone who can sign in. Only admins see this page, and nobody can change or delete their own account here.
-        </p>
+        <div>
+          <h1 className="font-display text-[2.6rem] leading-[1.04] font-medium tracking-tight sm:text-[3.2rem]">Team</h1>
+          <p className="mt-3 max-w-[60ch] text-[1.02rem] leading-relaxed text-muted-foreground">
+            Everyone who can sign in. Only admins see this page, and nobody can change or delete their own account here.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setInviting(true)}
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground shadow-[0_10px_24px_-14px_rgba(47,60,192,0.9)] transition-colors hover:bg-primary/90 sm:self-auto"
+        >
+          <UserPlus className="size-4" aria-hidden="true" />
+          Invite someone
+        </button>
       </motion.div>
 
       {/* Filtros */}
@@ -498,14 +645,15 @@ export function TeamView() {
                               <Who member={m} me={mine} />
                             </span>
                             <span role="cell">{roleCell(m, mine)}</span>
-                            <span role="cell">
+                            <span role="cell" className="flex min-w-0 items-center gap-2">
                               <StatusChip member={m} />
+                              {resendLink(m)}
                             </span>
                             <span role="cell" className="text-sm whitespace-nowrap text-muted-foreground">
                               {lastSeen(m.lastSignInAt)}
                             </span>
-                            <span role="cell">
-                              <DeleteButton member={m} me={mine} onDelete={() => setToDelete(m)} />
+                            <span role="cell" className="flex justify-end gap-2">
+                              {actions(m, mine)}
                             </span>
                           </motion.div>
                         )
@@ -562,13 +710,16 @@ export function TeamView() {
                               mine && 'bg-[color-mix(in_srgb,var(--primary)_5%,var(--card))]',
                             )}
                           >
-                            <Who member={m} me={mine} />
+                            <div className="flex items-start gap-3">
+                              <div className="min-w-0 flex-1">
+                                <Who member={m} me={mine} />
+                              </div>
+                              <span className="flex shrink-0 gap-2">{actions(m, mine)}</span>
+                            </div>
                             <div className="mt-3 flex flex-wrap items-center gap-2">
                               {roleCell(m, mine)}
                               <StatusChip member={m} />
-                              <span className="ml-auto">
-                                <DeleteButton member={m} me={mine} onDelete={() => setToDelete(m)} />
-                              </span>
+                              {resendLink(m)}
                             </div>
                             <p className="mt-2.5 text-xs text-muted-foreground">Last sign-in: {lastSeen(m.lastSignInAt)}</p>
                           </motion.div>
@@ -600,6 +751,8 @@ export function TeamView() {
       )}
 
       <DeleteDialog member={toDelete} onClose={() => setToDelete(null)} onConfirm={onConfirmDelete} />
+      <ResetDialog member={toReset} onClose={() => setToReset(null)} onConfirm={onConfirmReset} />
+      <InviteDialog open={inviting} onClose={() => setInviting(false)} onInvite={onInvite} />
 
       {/* Aviso breve tras cada cambio */}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-5 z-[65] flex justify-center px-4">
@@ -640,7 +793,10 @@ function SkeletonRows() {
           <span className="block h-8 w-20 rounded-lg bg-muted motion-safe:animate-pulse" />
           <span className="block h-6 w-20 rounded-full bg-muted motion-safe:animate-pulse" />
           <span className="block h-3 w-24 rounded-full bg-muted motion-safe:animate-pulse" />
-          <span className="block size-8 rounded-lg bg-muted motion-safe:animate-pulse" />
+          <span className="flex justify-end gap-2">
+            <span className="block size-8 rounded-lg bg-muted motion-safe:animate-pulse" />
+            <span className="block size-8 rounded-lg bg-muted motion-safe:animate-pulse" />
+          </span>
         </div>
       ))}
     </>

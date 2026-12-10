@@ -29,9 +29,12 @@ export default function Login() {
     if (takeSessionEndedNotice()) setEnded(true)
   }, [])
 
+  const mustSetPassword = session.state === 'in' && session.mustSetPassword
   useEffect(() => {
-    if (session.state === 'in') router.replace('/')
-  }, [session.state, router])
+    // Un enlace de invitación o de cambio de contraseña que cayó aquí va a su página.
+    if (window.location.search.includes('token_hash=')) router.replace(`/set-password${window.location.search}`)
+    else if (session.state === 'in') router.replace(mustSetPassword ? '/set-password' : '/')
+  }, [session.state, mustSetPassword, router])
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()

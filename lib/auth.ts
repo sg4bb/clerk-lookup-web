@@ -1,14 +1,25 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { isConfigured, supabase } from './supabase'
 
 export type Role = 'user' | 'admin'
 
-type BaseSession = { state: 'loading' } | { state: 'out' } | { state: 'in'; userId: string; email: string }
+type BaseSession =
+  | { state: 'loading' }
+  | { state: 'out' }
+  | { state: 'in'; userId: string; email: string; mustSetPassword: boolean }
 
-/** role es null mientras se lee de la tabla profiles (sql/002_roles.sql) y no hay uno guardado. */
-export type Session = { state: 'loading' } | { state: 'out' } | { state: 'in'; userId: string; email: string; role: Role | null }
+/**
+ * role es null mientras se lee de la tabla profiles (sql/002_roles.sql) y no hay uno guardado.
+ * mustSetPassword: entró con una invitación y todavía no eligió su contraseña (lo marca el servidor
+ * al invitar y lo apaga /api/account/password); mientras tanto el sitio lo manda a /set-password.
+ */
+export type Session =
+  | { state: 'loading' }
+  | { state: 'out' }
+  | { state: 'in'; userId: string; email: string; mustSetPassword: boolean; role: Role | null }
 
 /**
  * El último rol conocido de cada cuenta, guardado en este navegador: al recargar, la barra lateral
@@ -108,10 +119,19 @@ export function useSession(): Session {
     }
     const sb = supabase()
     let alive = true
-    const apply = (s: { user: { id: string; email?: string } } | null) => {
+    const apply = (s: { user: { id: string; email?: string; app_metadata?: Record<string, unknown> } } | null) => {
       // El rol guardado entra en el mismo dibujo que la sesión, así nada aparece de golpe después.
       if (s) setRole((current) => current ?? cachedRole(s.user.id))
-      setBase(s ? { state: 'in', userId: s.user.id, email: s.user.email ?? '' } : { state: 'out' })
+      setBase(
+        s
+          ? {
+              state: 'in',
+              userId: s.user.id,
+              email: s.user.email ?? '',
+              mustSetPassword: s.user.app_metadata?.must_set_password === true,
+            }
+          : { state: 'out' },
+      )
     }
     sb.auth.getSession().then(({ data }) => {
       if (alive) apply(data.session)
@@ -170,6 +190,24 @@ export function useSession(): Session {
   }, [userId])
 
   return base.state === 'in' ? { ...base, role } : base
+}
+
+/**
+ * Para las páginas con sesión: sin sesión, al login; con una invitación sin terminar, a
+ * /set-password. Si un enlace de correo cayó aquí (Supabase usa el Site URL cuando la dirección no
+ * está permitida), lo pasa a /set-password con sus datos.
+ */
+export function useSignedInGate(session: Session) {
+  const router = useRouter()
+  const state = session.state
+  const mustSetPassword = session.state === 'in' && session.mustSetPassword
+  useEffect(() => {
+    if (window.location.search.includes('token_hash=')) router.replace(`/set-password${window.location.search}`)
+    else if (state === 'out') router.replace('/login')
+    else if (mustSetPassword) router.replace('/set-password')
+  }, [state, mustSetPassword, router])
+  /** true cuando la página puede dibujarse. */
+  return state === 'in' && !mustSetPassword
 }
 
 /** Devuelve null si entró, o el mensaje que hay que mostrar. */

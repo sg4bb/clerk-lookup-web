@@ -1,31 +1,15 @@
-import { adminCount, fail, requireAdmin, type AdminContext } from '@/lib/admin'
+import { adminCount, fail, isLastAdminError, requireTarget } from '@/lib/admin'
 
 export const dynamic = 'force-dynamic'
 
 const BUCKET = 'incident-reports'
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/** Reglas comunes: la cuenta existe y no es la tuya. */
-async function target(
-  request: Request,
-  params: Promise<{ id: string }>,
-): Promise<{ ctx: AdminContext; id: string; role: string | null } | Response> {
-  const ctx = await requireAdmin(request)
-  if (ctx instanceof Response) return ctx
-  const { id } = await params
-  if (!UUID.test(id)) return fail(404, 'That account doesn’t exist anymore.')
-  if (id === ctx.callerId) return fail(403, 'You can’t change or delete your own account from the Team page.')
-  const { data, error } = await ctx.sb.auth.admin.getUserById(id)
-  if (error || !data.user) return fail(404, 'That account doesn’t exist anymore.')
-  const { data: profile } = await ctx.sb.from('profiles').select('role').eq('id', id).maybeSingle()
-  return { ctx, id, role: (profile?.role as string | undefined) ?? null }
-}
 
 /** Cambiar el rol: { role: 'user' | 'admin' }. */
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const found = await target(request, params)
+  const found = await requireTarget(request, (await params).id)
   if (found instanceof Response) return found
-  const { ctx, id } = found
+  const { ctx } = found
+  const id = found.user.id
 
   const body = (await request.json().catch(() => null)) as { role?: unknown } | null
   const role = body?.role
@@ -38,16 +22,18 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const { error } = await ctx.sb.from('profiles').upsert({ id, role }, { onConflict: 'id' })
     if (error) throw error
     return Response.json({ id, role })
-  } catch {
+  } catch (error) {
+    if (isLastAdminError(error)) return fail(409, 'At least one admin must remain.')
     return fail(502, 'Couldn’t change the role. Try again in a moment.')
   }
 }
 
 /** Borrar la cuenta. Con ?purge=1 también borra sus búsquedas y los PDF guardados. */
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const found = await target(request, params)
+  const found = await requireTarget(request, (await params).id)
   if (found instanceof Response) return found
-  const { ctx, id } = found
+  const { ctx } = found
+  const id = found.user.id
   const purge = new URL(request.url).searchParams.get('purge') === '1'
 
   try {
@@ -75,7 +61,8 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     const { error } = await ctx.sb.auth.admin.deleteUser(id)
     if (error) throw error
     return Response.json({ id, purged: purge })
-  } catch {
+  } catch (error) {
+    if (isLastAdminError(error)) return fail(409, 'At least one admin must remain.')
     return fail(502, 'Couldn’t delete the account. Try again in a moment.')
   }
 }

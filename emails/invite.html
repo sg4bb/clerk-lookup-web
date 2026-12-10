@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>Clerk Lookup</title>
+</head>
+<body style="margin:0;padding:0;background:#eef0f4;">
+<!-- Texto que se ve en la bandeja junto al asunto -->
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">You’ve been added to Clerk Lookup. Choose a password to get started.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eef0f4;">
+  <tr>
+    <td align="center" style="padding:40px 16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
+        <!-- Marca: la carpeta en su cuadro y el nombre -->
+        <tr>
+          <td style="padding:0 4px 20px 4px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td width="32" height="32" align="center" valign="middle" style="width:32px;height:32px;background:#2f3cc0;border-radius:7px;">
+                  <div style="width:18px;margin:0 auto;">
+                    <div style="width:8px;height:3px;background:#ecd690;border-radius:2px 2px 0 0;"></div>
+                    <div style="width:18px;height:11px;background:#ecd690;border-radius:0 2px 2px 2px;"></div>
+                  </div>
+                </td>
+                <td style="padding-left:10px;font-family:Georgia,'Times New Roman',serif;font-size:21px;line-height:32px;color:#141a33;">Clerk Lookup</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <!-- Tarjeta -->
+        <tr>
+          <td style="background:#fafbfc;border:1px solid #d9dce6;border-radius:14px;padding:32px 28px;">
+            <h1 style="margin:0 0 12px 0;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.15;color:#141a33;">{{ if .Data.full_name }}{{ .Data.full_name }}, you’re{{ else }}You’re{{ end }} invited to Clerk Lookup</h1>
+            <p style="margin:0 0 24px 0;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#3d4462;">An admin added <strong style="color:#141a33;">{{ .Email }}</strong> to the team. Choose a password to finish setting up your account and start looking up case files.</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="background:#2f3cc0;border-radius:9px;">
+                  <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=invite" target="_blank" style="display:inline-block;padding:12px 22px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;font-weight:600;line-height:1;color:#ffffff;text-decoration:none;border-radius:9px;">Choose my password</a>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:24px 0 0 0;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#565d78;">This link works once and for 24 hours. If it expires, ask the admin who invited you to send a new one.</p>
+            <p style="margin:16px 0 0 0;padding-top:16px;border-top:1px solid #e6e8ef;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#7a809a;">If the button doesn’t work, copy this address into your browser:<br><span style="word-break:break-all;color:#2f3cc0;">{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=invite</span></p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:18px 4px 0 4px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#7a809a;">You got this email because an admin invited {{ .Email }} to Clerk Lookup. If you weren’t expecting it, you can ignore it.</td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

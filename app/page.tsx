@@ -1,7 +1,6 @@
 'use client'
 
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { AppShell } from '@/components/app-shell'
 import { CaptchaWindow } from '@/components/captcha-window'
@@ -9,14 +8,13 @@ import { CaseFile } from '@/components/case-file'
 import { Docket, type PasteHandlers } from '@/components/docket'
 import { History } from '@/components/history'
 import { LinkForm } from '@/components/link-form'
-import { useSession } from '@/lib/auth'
+import { useSession, useSignedInGate } from '@/lib/auth'
 import { createJob, useHistory, useJob } from '@/lib/jobs'
 import { isFinal, type Job } from '@/lib/types'
 
 const ACTIVE_KEY = 'cl-active-job'
 
 export default function Home() {
-  const router = useRouter()
   const session = useSession()
   const [activeId, setActiveId] = useState<string | null>(null)
   // La fila recién creada y la tarjeta en pantalla: al seguir con el texto pegado se mantiene la
@@ -33,9 +31,7 @@ export default function Home() {
   const running = Boolean(job && !isFinal(job.status))
   const { jobs, loading } = useHistory(`${activeId}:${job ? isFinal(job.status) : ''}`, session.state === 'in')
 
-  useEffect(() => {
-    if (session.state === 'out') router.replace('/login')
-  }, [session.state, router])
+  const ready = useSignedInGate(session)
 
   // Al recargar la página se retoma la búsqueda que estaba abierta.
   useEffect(() => {
@@ -88,7 +84,7 @@ export default function Home() {
       }
     : undefined
 
-  if (session.state !== 'in') return <div className="min-h-dvh" />
+  if (!ready || session.state !== 'in') return <div className="min-h-dvh" />
 
   return (
     <MotionConfig reducedMotion="user">

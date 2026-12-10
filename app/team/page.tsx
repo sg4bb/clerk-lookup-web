@@ -3,21 +3,16 @@
 import { MotionConfig, motion } from 'framer-motion'
 import { ShieldAlert } from 'lucide-react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { useEffect } from 'react'
 import { AppShell } from '@/components/app-shell'
 import { TeamView } from '@/components/team/team-view'
-import { useSession } from '@/lib/auth'
+import { useSession, useSignedInGate } from '@/lib/auth'
 
 export default function TeamPage() {
-  const router = useRouter()
   const session = useSession()
 
-  useEffect(() => {
-    if (session.state === 'out') router.replace('/login')
-  }, [session.state, router])
+  const ready = useSignedInGate(session)
 
-  if (session.state !== 'in') return <div className="min-h-dvh" />
+  if (!ready || session.state !== 'in') return <div className="min-h-dvh" />
 
   return (
     <MotionConfig reducedMotion="user">
