@@ -249,6 +249,27 @@ export async function signIn(email: string, password: string): Promise<string | 
   return 'Couldn’t sign in. Check your connection and try again.'
 }
 
+/**
+ * "Forgot password?": Supabase manda el correo "Reset password" con un enlace a /set-password que vale
+ * 24 h. Devuelve null si se pidió, o el texto a mostrar. No dice si el correo tiene cuenta o no: así
+ * nadie puede usar este formulario para averiguar quién tiene cuenta.
+ */
+export async function requestPasswordReset(email: string): Promise<string | null> {
+  if (!isConfigured) return 'This isn’t available: the site is missing its Supabase settings.'
+  const { error } = await supabase().auth.resetPasswordForEmail(email, {
+    redirectTo: `${window.location.origin}/set-password`,
+  })
+  if (!error) return null
+  const text = (error.message ?? '').toLowerCase()
+  if (error.status === 429 || text.includes('rate limit') || text.includes('after')) {
+    return 'You just asked for a link. Wait a minute before asking again.'
+  }
+  if (text.includes('invalid')) return 'That email address doesn’t look right.'
+  // Cualquier otra respuesta (p. ej. una cuenta que no existe) se trata como enviada.
+  if (error.status && error.status < 500) return null
+  return 'Couldn’t send the email. Check your connection and try again.'
+}
+
 /** Cierra la sesión solo en este navegador; las de otros dispositivos siguen abiertas. */
 export async function signOut(): Promise<void> {
   if (!isConfigured) return
