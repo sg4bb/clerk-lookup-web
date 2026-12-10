@@ -12,6 +12,7 @@ import {
   PanelLeftOpen,
   Search,
   Sun,
+  UserRound,
   Users,
   X,
   type LucideIcon,
@@ -45,14 +46,19 @@ const ADMIN: Item[] = [{ href: '/team', label: 'Team', icon: Users, match: (p) =
 const COLLAPSED_KEY = 'cl-sidebar'
 const EASE = [0.2, 0.8, 0.2, 1] as const
 
-export type ShellUser = { email: string; role: Role | null }
+export type ShellUser = { email: string; role: Role | null; name?: string | null }
 
-function initials(email: string) {
-  const name = email.split('@')[0].replace(/[^a-z]/gi, '')
-  return (name.slice(0, 2) || '?').toUpperCase()
+/** El nombre que se muestra: el de Your account o, si no hay, lo que va antes de la @. */
+const shownName = (user: ShellUser) => user.name || user.email.split('@')[0]
+
+function initials(user: ShellUser) {
+  const words = (user.name ?? '').split(/\s+/).filter(Boolean)
+  if (words.length >= 2) return (words[0][0] + words[words.length - 1][0]).toUpperCase()
+  const base = (words[0] ?? user.email.split('@')[0]).replace(/[^a-z]/gi, '')
+  return (base.slice(0, 2) || '?').toUpperCase()
 }
 
-function Avatar({ email, className }: { email: string; className?: string }) {
+function Avatar({ user, className }: { user: ShellUser; className?: string }) {
   return (
     <span
       aria-hidden="true"
@@ -61,7 +67,7 @@ function Avatar({ email, className }: { email: string; className?: string }) {
         className,
       )}
     >
-      {initials(email)}
+      {initials(user)}
     </span>
   )
 }
@@ -170,7 +176,7 @@ function RoleLine({ role }: { role: Role | null }) {
 }
 
 /**
- * Tu tarjeta al pie de la barra: abre el tema y "Sign out" (y, más adelante, "Your account").
+ * Tu tarjeta al pie de la barra: abre Your account, el tema y "Sign out".
  * El menú se dibuja fuera de la barra (portal) para que no lo recorte: con la barra plegada se abre a
  * la derecha de tu inicial; desplegada, hacia arriba y del ancho de la tarjeta.
  */
@@ -219,7 +225,7 @@ function AccountCard({ user, collapsed }: { user: ShellUser; collapsed: boolean 
     }
   }, [open])
 
-  const name = user.email.split('@')[0]
+  const name = shownName(user)
   const from = collapsed ? { opacity: 0, x: -6, scale: 0.97 } : { opacity: 0, y: 6, scale: 0.97 }
   return (
     <>
@@ -246,6 +252,16 @@ function AccountCard({ user, collapsed }: { user: ShellUser; collapsed: boolean 
                 <div className="border-b px-2 pt-1 pb-2.5">
                   <p className="truncate text-sm font-medium">{user.email}</p>
                   <RoleLine role={user.role} />
+                </div>
+                <div className="border-b py-1">
+                  <Link
+                    href="/account"
+                    onClick={() => setOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-sm transition-colors hover:bg-muted"
+                  >
+                    <UserRound className="size-4 text-muted-foreground" aria-hidden="true" />
+                    Your account
+                  </Link>
                 </div>
                 <div className="border-b px-1 py-2.5">
                   <p className="mb-1.5 px-1 text-xs text-muted-foreground">Theme</p>
@@ -277,7 +293,7 @@ function AccountCard({ user, collapsed }: { user: ShellUser; collapsed: boolean 
           collapsed && 'border-transparent',
         )}
       >
-        <Avatar email={user.email} className="size-8" />
+        <Avatar user={user} className="size-8" />
         <span className="min-w-0 flex-1">
           <Fade hidden={collapsed} className="block text-sm font-medium">
             {name}
@@ -495,7 +511,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             <Brand />
           </Link>
           <button type="button" onClick={() => setDrawer(true)} aria-label="Open account menu" className="ml-auto">
-            <Avatar email={user.email} className="size-8" />
+            <Avatar user={user} className="size-8" />
           </button>
         </header>
 

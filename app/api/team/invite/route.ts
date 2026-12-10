@@ -1,5 +1,6 @@
 import { fail, requireAdmin } from '@/lib/admin'
 import { EMAIL_RE, emailError, isRole, setPasswordUrl, toMember } from '@/lib/team-server'
+import { NAME_MAX } from '@/lib/team-types'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
 
   const body = (await request.json().catch(() => null)) as { email?: unknown; name?: unknown; role?: unknown } | null
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
-  const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 80) : ''
+  const name = typeof body?.name === 'string' ? body.name.trim().slice(0, NAME_MAX) : ''
   const role = body?.role
   if (!EMAIL_RE.test(email)) return fail(400, 'Enter a valid email address.')
   if (!isRole(role)) return fail(400, 'Pick User or Admin.')

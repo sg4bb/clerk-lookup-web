@@ -16,7 +16,7 @@ export default function TeamPage() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <AppShell user={{ email: session.email, role: session.role }}>
+      <AppShell user={{ email: session.email, role: session.role, name: session.name }}>
         {session.role === null ? (
           <div className="flex-1" />
         ) : session.role === 'admin' ? (

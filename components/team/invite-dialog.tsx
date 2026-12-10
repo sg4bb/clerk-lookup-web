@@ -4,7 +4,7 @@ import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { Loader2, Send, ShieldCheck, UserRound } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import type { Role } from '@/lib/auth'
-import { LINK_HOURS } from '@/lib/team-types'
+import { LINK_HOURS, NAME_MAX } from '@/lib/team-types'
 import { cn } from '@/lib/utils'
 import { Modal, modalButton } from './modal'
 
@@ -94,8 +94,9 @@ export function InviteDialog({
               id={`${id}-name`}
               type="text"
               autoComplete="off"
+              maxLength={NAME_MAX}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => setName(e.target.value.slice(0, NAME_MAX))}
               disabled={busy}
               placeholder="How the team will see them"
               className={input}

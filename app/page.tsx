@@ -88,7 +88,7 @@ export default function Home() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <AppShell user={{ email: session.email, role: session.role }}>
+      <AppShell user={{ email: session.email, role: session.role, name: session.name }}>
         <main className="relative mx-auto w-full max-w-3xl flex-1 px-5 pb-20">
 
           <motion.div

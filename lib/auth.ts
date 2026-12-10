@@ -9,17 +9,18 @@ export type Role = 'user' | 'admin'
 type BaseSession =
   | { state: 'loading' }
   | { state: 'out' }
-  | { state: 'in'; userId: string; email: string; mustSetPassword: boolean }
+  | { state: 'in'; userId: string; email: string; name: string | null; mustSetPassword: boolean }
 
 /**
  * role es null mientras se lee de la tabla profiles (sql/002_roles.sql) y no hay uno guardado.
+ * name: el nombre que la persona puso en Your account (o el admin al invitar); null si no tiene.
  * mustSetPassword: entró con una invitación y todavía no eligió su contraseña (lo marca el servidor
  * al invitar y lo apaga /api/account/password); mientras tanto el sitio lo manda a /set-password.
  */
 export type Session =
   | { state: 'loading' }
   | { state: 'out' }
-  | { state: 'in'; userId: string; email: string; mustSetPassword: boolean; role: Role | null }
+  | { state: 'in'; userId: string; email: string; name: string | null; mustSetPassword: boolean; role: Role | null }
 
 /**
  * El último rol conocido de cada cuenta, guardado en este navegador: al recargar, la barra lateral
@@ -108,6 +109,11 @@ export function recheckRole() {
   window.dispatchEvent(new Event(ROLE_CHECK))
 }
 
+function nameFrom(meta: Record<string, unknown> | undefined): string | null {
+  const raw = meta?.full_name
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null
+}
+
 export function useSession(): Session {
   const [base, setBase] = useState<BaseSession>({ state: 'loading' })
   const [role, setRole] = useState<Role | null>(null)
@@ -119,7 +125,11 @@ export function useSession(): Session {
     }
     const sb = supabase()
     let alive = true
-    const apply = (s: { user: { id: string; email?: string; app_metadata?: Record<string, unknown> } } | null) => {
+    const apply = (
+      s: {
+        user: { id: string; email?: string; app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown> }
+      } | null,
+    ) => {
       // El rol guardado entra en el mismo dibujo que la sesión, así nada aparece de golpe después.
       if (s) setRole((current) => current ?? cachedRole(s.user.id))
       setBase(
@@ -128,6 +138,7 @@ export function useSession(): Session {
               state: 'in',
               userId: s.user.id,
               email: s.user.email ?? '',
+              name: nameFrom(s.user.user_metadata),
               mustSetPassword: s.user.app_metadata?.must_set_password === true,
             }
           : { state: 'out' },

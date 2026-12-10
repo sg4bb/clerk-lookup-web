@@ -27,3 +27,6 @@ export type TeamResponse = { me: string; members: TeamMember[] }
 
 /** Lo que dura un enlace de invitación o de cambio de contraseña. */
 export const LINK_HOURS = 24
+
+/** Largo máximo de un nombre (Your account, invitación). */
+export const NAME_MAX = 30
