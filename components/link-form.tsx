@@ -3,6 +3,7 @@
 import { ClipboardPaste, Link2, Search } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { JobLimitError } from '@/lib/jobs'
 import { cn } from '@/lib/utils'
 
 const MAX_LENGTH = 2000
@@ -64,8 +65,8 @@ export function LinkForm({
     try {
       await onSubmit(checked.url)
       setValue('')
-    } catch {
-      setError('Couldn’t start the search. Check your connection and try again.')
+    } catch (err) {
+      setError(err instanceof JobLimitError ? err.message : 'Couldn’t start the search. Check your connection and try again.')
     } finally {
       setSending(false)
     }

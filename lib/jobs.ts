@@ -14,6 +14,10 @@ const COLUMNS =
   'missing_document,manual_search,tied_cases'
 export const HISTORY_COLUMNS = 'id,created_at,article_url,article_title,status,status_detail,case_number,confidence'
 
+/** La base de datos no dejó crear la búsqueda por uno de sus topes (sql/011: búsquedas en curso o
+ * por hora). El mensaje ya viene escrito para mostrárselo al usuario. */
+export class JobLimitError extends Error {}
+
 /** Crea el pedido. El worker lo toma de la cola por su cuenta. Con `articleText` (la nota pegada
  * porque el sitio no dejó leerla) el worker no abre el sitio y lee ese texto. */
 export async function createJob(articleUrl: string, articleText?: string): Promise<Job> {
@@ -22,6 +26,7 @@ export async function createJob(articleUrl: string, articleText?: string): Promi
     .insert(articleText ? { article_url: articleUrl, article_text: articleText } : { article_url: articleUrl })
     .select(COLUMNS)
     .single()
+  if (error?.code === 'P0001' && error.message) throw new JobLimitError(error.message)
   if (error || !data) throw new Error(error?.message ?? 'Could not create the search')
   return data as unknown as Job
 }

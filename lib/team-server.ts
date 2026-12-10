@@ -2,7 +2,7 @@ import 'server-only'
 
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import type { Role } from './auth'
-import { LINK_HOURS, type MemberStatus, type TeamMember } from './team-types'
+import { LINK_HOURS, NAME_MAX, type MemberStatus, type TeamMember } from './team-types'
 
 const HOUR = 3600_000
 
@@ -28,8 +28,10 @@ function statusOf(u: User, now: number): { status: MemberStatus; linkExpiresAt: 
 }
 
 function nameOf(u: User): string | null {
+  // El tope de la pantalla Your account también se aplica aquí: el nombre se guarda en la propia
+  // cuenta y alguien podría escribirlo directo en Supabase, sin pasar por la web.
   const raw = u.user_metadata?.full_name
-  return typeof raw === 'string' && raw.trim() ? raw.trim() : null
+  return typeof raw === 'string' && raw.trim() ? raw.trim().slice(0, NAME_MAX) : null
 }
 
 /** Una cuenta de Supabase Auth tal como la ve la pantalla Team. */

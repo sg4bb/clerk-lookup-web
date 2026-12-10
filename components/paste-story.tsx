@@ -3,6 +3,7 @@
 import { ArrowDown, CalendarCheck, CalendarX, Check, ClipboardPaste, Globe, Heading, Keyboard } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { JobLimitError } from '@/lib/jobs'
 import { cn } from '@/lib/utils'
 
 // Lo mismo que usa el worker: menos que esto no es el cuerpo de una nota, y más de esto no se lee.
@@ -141,8 +142,8 @@ export function PasteStory({
     setSending(true)
     try {
       await onSubmit(trimmed.slice(0, MAX_STORY_CHARS))
-    } catch {
-      setError('Couldn’t continue the search. Check your connection and try again.')
+    } catch (err) {
+      setError(err instanceof JobLimitError ? err.message : 'Couldn’t continue the search. Check your connection and try again.')
       setSending(false)
     }
   }
