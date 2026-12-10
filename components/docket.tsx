@@ -219,9 +219,12 @@ export function Docket({
   job,
   onOpenCaptcha,
   paste,
+  onClose,
 }: {
   job: Job
   onOpenCaptcha: () => void
+  // Cierra la búsqueda terminada y deja Lookup limpio (sigue en Past searches).
+  onClose?: () => void
   // Sigue la búsqueda con el texto que pegó la persona (un pedido nuevo con el mismo link).
   paste?: PasteHandlers
 }) {
@@ -311,6 +314,23 @@ export function Docket({
         {job.status === 'pending' && !pasted && (
           <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">Queued</span>
         )}
+        <AnimatePresence initial={false}>
+          {done && onClose && (
+            <motion.button
+              type="button"
+              onClick={onClose}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reduce ? 0 : 0.25 }}
+              aria-label="Close this search"
+              title="Close this search"
+              className="-mt-1 -mr-2 grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </motion.button>
+          )}
+        </AnimatePresence>
       </header>
 
       <AnimatePresence initial={false}>

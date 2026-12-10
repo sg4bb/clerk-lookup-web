@@ -58,11 +58,16 @@ export function HistoryRow({
   )
 }
 
-/** Anima el alto cuando cambia lo de adentro (esqueleto → lista, búsqueda nueva), en vez de saltar. */
+/**
+ * Anima el alto cuando cambia lo de adentro (esqueleto → lista, búsqueda nueva, cerrar un caso), en vez
+ * de saltar. Recorta solo mientras se mueve: quieto, lo de adentro puede salirse del borde (sombras,
+ * sellos de la carpeta).
+ */
 export function AutoHeight({ children }: { children: React.ReactNode }) {
   const reduce = useReducedMotion()
   const inner = useRef<HTMLDivElement>(null)
   const [height, setHeight] = useState<number | 'auto'>('auto')
+  const [moving, setMoving] = useState(false)
   useLayoutEffect(() => {
     const el = inner.current
     if (!el) return
@@ -73,7 +78,14 @@ export function AutoHeight({ children }: { children: React.ReactNode }) {
     return () => observer.disconnect()
   }, [])
   return (
-    <motion.div initial={false} animate={{ height }} transition={reduce ? { duration: 0 } : MOVE} style={{ overflow: 'hidden' }}>
+    <motion.div
+      initial={false}
+      animate={{ height }}
+      transition={reduce ? { duration: 0 } : MOVE}
+      onAnimationStart={() => setMoving(true)}
+      onAnimationComplete={() => setMoving(false)}
+      style={{ overflow: moving ? 'hidden' : 'visible' }}
+    >
       {/* flow-root: el margen de arriba del contenido cuenta en la medida y no queda recortado. */}
       <div ref={inner} className="relative" style={{ display: 'flow-root' }}>
         {children}

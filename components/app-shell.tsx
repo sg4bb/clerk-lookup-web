@@ -47,6 +47,15 @@ const ADMIN: Item[] = [{ href: '/team', label: 'Team', icon: Users, match: (p) =
 const COLLAPSED_KEY = 'cl-sidebar'
 const EASE = [0.2, 0.8, 0.2, 1] as const
 
+/** Lo escucha Lookup: tocar "Lookup" o el logo estando ya ahí cierra la búsqueda abierta. */
+export const LOOKUP_RESET = 'cl-lookup-reset'
+
+function resetLookupIfHere(event: React.MouseEvent, path: string) {
+  if (path !== '/') return
+  event.preventDefault()
+  window.dispatchEvent(new Event(LOOKUP_RESET))
+}
+
 export type ShellUser = { email: string; role: Role | null; name?: string | null }
 
 /** El nombre que se muestra: el de Your account o, si no hay, lo que va antes de la @. */
@@ -362,10 +371,14 @@ function NavLink({
   onNavigate?: () => void
 }) {
   const Icon = item.icon
+  const path = usePathname()
   return (
     <Link
       href={item.href}
-      onClick={onNavigate}
+      onClick={(event) => {
+        if (item.href === '/') resetLookupIfHere(event, path)
+        onNavigate?.()
+      }}
       aria-current={active ? 'page' : undefined}
       title={collapsed ? item.label : undefined}
       className={cn(
@@ -403,7 +416,15 @@ function SidebarBody({
   return (
     <div className="flex h-full flex-col gap-1 p-3">
       <div className="mb-5 flex h-11 items-center justify-between pr-1 pl-[10px]">
-        <Link href="/" onClick={onNavigate} aria-label="Clerk Lookup home" className="flex items-center gap-2.5">
+        <Link
+          href="/"
+          onClick={(event) => {
+            resetLookupIfHere(event, path)
+            onNavigate?.()
+          }}
+          aria-label="Clerk Lookup home"
+          className="flex items-center gap-2.5"
+        >
           <BrandMark className="size-7 shrink-0" />
           <Fade hidden={collapsed} className="font-display text-[1.35rem] leading-none font-medium tracking-tight">
             Clerk Lookup
@@ -543,7 +564,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           >
             <Menu className="size-5" />
           </button>
-          <Link href="/" aria-label="Clerk Lookup home">
+          <Link href="/" onClick={(event) => resetLookupIfHere(event, path)} aria-label="Clerk Lookup home">
             <Brand />
           </Link>
           <button type="button" onClick={() => setDrawer(true)} aria-label="Open account menu" className="ml-auto">
