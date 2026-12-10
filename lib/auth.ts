@@ -114,9 +114,28 @@ function nameFrom(meta: Record<string, unknown> | undefined): string | null {
   return typeof raw === 'string' && raw.trim() ? raw.trim() : null
 }
 
+/*
+ * La última sesión conocida en esta pestaña. Al pasar de una página a otra (Lookup → Past searches)
+ * la página nueva arranca ya con ella y dibuja la barra lateral de inmediato, en vez de mostrar un
+ * instante en blanco mientras vuelve a preguntarle a Supabase. En la primera carga está vacía.
+ */
+let lastBase: BaseSession | null = null
+let lastRole: Role | null = null
+
 export function useSession(): Session {
-  const [base, setBase] = useState<BaseSession>({ state: 'loading' })
-  const [role, setRole] = useState<Role | null>(null)
+  const [base, setBaseState] = useState<BaseSession>(() => lastBase ?? { state: 'loading' })
+  const [role, setRoleState] = useState<Role | null>(() => (lastBase?.state === 'in' ? lastRole : null))
+  const setBase = (next: BaseSession) => {
+    lastBase = next.state === 'loading' ? lastBase : next
+    setBaseState(next)
+  }
+  const setRole = (next: Role | null | ((current: Role | null) => Role | null)) => {
+    setRoleState((current) => {
+      const value = typeof next === 'function' ? next(current) : next
+      lastRole = value
+      return value
+    })
+  }
 
   useEffect(() => {
     if (!isConfigured) {

@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
+  ArrowUp,
   ChevronsUpDown,
   History as HistoryIcon,
   LogOut,
@@ -30,15 +31,15 @@ import { cn } from '@/lib/utils'
  * El marco de las páginas con sesión: barra lateral fija en escritorio (plegable a solo íconos) y, en
  * pantallas angostas, una franja arriba con ☰ que abre la misma barra como cajón.
  *
- * Las secciones se suman por etapas: Team (solo admins) ya está; Your account llega con su página y,
- * mientras no exista /history, "Past searches" baja a la lista de la página de búsqueda.
+ * Workspace: Lookup y Past searches (/history). Admin: Team, solo para admins. Your account está en
+ * el menú de la tarjeta de abajo.
  */
 
 type Item = { href: string; label: string; icon: LucideIcon; match: (path: string) => boolean }
 
 const WORKSPACE: Item[] = [
   { href: '/', label: 'Lookup', icon: Search, match: (p) => p === '/' },
-  { href: '/#history', label: 'Past searches', icon: HistoryIcon, match: () => false },
+  { href: '/history', label: 'Past searches', icon: HistoryIcon, match: (p) => p === '/history' },
 ]
 
 const ADMIN: Item[] = [{ href: '/team', label: 'Team', icon: Users, match: (p) => p === '/team' }]
@@ -310,6 +311,41 @@ function AccountCard({ user, collapsed }: { user: ShellUser; collapsed: boolean 
   )
 }
 
+/**
+ * Botón para volver arriba: aparece cuando ya se bajó bastante (listas largas, sobre todo en el
+ * teléfono) y sube con un desplazamiento suave.
+ */
+function BackToTop() {
+  const reduce = useReducedMotion()
+  const [show, setShow] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setShow(window.scrollY > Math.max(640, window.innerHeight * 1.2))
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  return (
+    <AnimatePresence>
+      {show && (
+        <motion.button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })}
+          aria-label="Back to top"
+          title="Back to top"
+          initial={{ opacity: 0, y: 12, scale: 0.9 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 12, scale: 0.9 }}
+          transition={{ duration: reduce ? 0 : 0.25, ease: EASE }}
+          style={{ right: '1rem', bottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
+          className="fixed z-40 grid size-11 place-items-center rounded-full border border-input bg-card text-foreground shadow-[0_14px_34px_-14px_rgba(8,10,28,0.7)] transition-colors hover:bg-muted"
+        >
+          <ArrowUp className="size-5" aria-hidden="true" />
+        </motion.button>
+      )}
+    </AnimatePresence>
+  )
+}
+
 /*
  * Los íconos quedan siempre a la misma distancia del borde izquierdo (centro a 36 px), así que al
  * plegar la barra no se mueven: solo se achica por la derecha y los textos se desvanecen.
@@ -516,6 +552,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         </header>
 
         <div className="relative flex flex-1 flex-col">{children}</div>
+        <BackToTop />
       </div>
 
       <AnimatePresence>

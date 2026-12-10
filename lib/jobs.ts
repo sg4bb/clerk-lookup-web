@@ -12,7 +12,7 @@ const COLUMNS =
   'article_title,extraction,case_number,document_name,confidence,related_cases,pdf_path,' +
   'support_document_name,support_pdf_path,people_searched,closest_case,agency_case_number,jail_booking,' +
   'missing_document,manual_search,tied_cases'
-const HISTORY_COLUMNS = 'id,created_at,article_url,article_title,status,status_detail,case_number,confidence'
+export const HISTORY_COLUMNS = 'id,created_at,article_url,article_title,status,status_detail,case_number,confidence'
 
 /** Crea el pedido. El worker lo toma de la cola por su cuenta. Con `articleText` (la nota pegada
  * porque el sitio no dejó leerla) el worker no abre el sitio y lee ese texto. */
@@ -88,6 +88,9 @@ export function useJob(id: string | null, seed?: Job | null): { job: Job | null;
   return { job, missing }
 }
 
+/** Cuántas búsquedas recientes se ven bajo el formulario de Lookup (el resto, en /history). */
+export const HOME_HISTORY = 5
+
 /** Últimas búsquedas del usuario. Cambia `refreshKey` para volver a cargarlas.
  *
  * Los pedidos de la lista que no están abiertos también se actualizan: con Realtime y, mientras
@@ -135,7 +138,7 @@ export function useHistory(
         .from(TABLE)
         .select(HISTORY_COLUMNS)
         .order('created_at', { ascending: false })
-        .limit(12)
+        .limit(HOME_HISTORY)
       if (!alive) return
       if (data) {
         const list = data as unknown as Job[]

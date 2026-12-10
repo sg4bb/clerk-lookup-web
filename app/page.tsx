@@ -33,8 +33,21 @@ export default function Home() {
 
   const ready = useSignedInGate(session)
 
-  // Al recargar la página se retoma la búsqueda que estaba abierta.
+  // Al recargar la página se retoma la búsqueda que estaba abierta. Si se llegó desde Past searches
+  // (/?job=<id>), se abre esa y se limpia la dirección.
   useEffect(() => {
+    const fromHistory = new URLSearchParams(window.location.search).get('job')
+    if (fromHistory && /^[0-9a-f-]{36}$/i.test(fromHistory)) {
+      setActiveId(fromHistory)
+      setViewKey(fromHistory)
+      try {
+        window.localStorage.setItem(ACTIVE_KEY, fromHistory)
+      } catch {
+        /* sin almacenamiento */
+      }
+      window.history.replaceState(null, '', '/')
+      return
+    }
     try {
       const saved = window.localStorage.getItem(ACTIVE_KEY)
       if (saved) setActiveId(saved)
@@ -151,7 +164,7 @@ export default function Home() {
             )}
           </AnimatePresence>
 
-          {/* "Past searches" de la barra lateral baja hasta aquí (hasta que exista /history). */}
+          {/* Las últimas búsquedas; todas, en /history. */}
           <div id="history" className="mt-14 scroll-mt-20">
             <History jobs={jobs} loading={loading} activeId={activeId} onSelect={select} />
           </div>
