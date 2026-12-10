@@ -29,7 +29,7 @@ export default function Home() {
   const [captchaOpen, setCaptchaOpen] = useState(true)
   const { job, missing } = useJob(session.state === 'in' ? activeId : null, seed)
   const running = Boolean(job && !isFinal(job.status))
-  const { jobs, loading } = useHistory(`${activeId}:${job ? isFinal(job.status) : ''}`, session.state === 'in')
+  const { jobs, loading } = useHistory(`${activeId}:${job ? isFinal(job.status) : ''}`, session.state === 'in', session.state === 'in' ? session.userId : null)
 
   const ready = useSignedInGate(session)
 

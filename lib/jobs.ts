@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { isFinal, type Job } from './types'
 
@@ -93,10 +93,38 @@ export function useJob(id: string | null, seed?: Job | null): { job: Job | null;
  * Los pedidos de la lista que no están abiertos también se actualizan: con Realtime y, mientras
  * alguno siga en curso o en cola, con una consulta cada pocos segundos de respaldo (dos pedidos
  * a la vez: el que no estaba abierto se quedaba en "In progress" hasta abrirlo). */
-export function useHistory(refreshKey: string, enabled: boolean): { jobs: Job[]; loading: boolean } {
+export function useHistory(
+  refreshKey: string,
+  enabled: boolean,
+  userId: string | null,
+): { jobs: Job[]; loading: boolean } {
   const [jobs, setJobs] = useState<Job[]>([])
   const [loading, setLoading] = useState(true)
   const pendingRef = useRef(false)
+
+  // La última lista vista queda en esta pestaña (por cuenta): al volver a Lookup se dibuja al instante,
+  // sin esqueleto, y se actualiza por detrás. Se borra al cerrar la pestaña.
+  const cacheKey = userId ? `cl-history:${userId}` : null
+  useLayoutEffect(() => {
+    if (!cacheKey) return
+    try {
+      const raw = window.sessionStorage.getItem(cacheKey)
+      if (!raw) return
+      setJobs(JSON.parse(raw) as Job[])
+      setLoading(false)
+    } catch {
+      /* sin almacenamiento o dato roto: se carga normal */
+    }
+  }, [cacheKey])
+
+  useEffect(() => {
+    if (!cacheKey || loading) return
+    try {
+      window.sessionStorage.setItem(cacheKey, JSON.stringify(jobs))
+    } catch {
+      /* sin almacenamiento */
+    }
+  }, [cacheKey, jobs, loading])
 
   useEffect(() => {
     if (!enabled) return
