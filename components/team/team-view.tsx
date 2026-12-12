@@ -1,7 +1,22 @@
 'use client'
 
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'framer-motion'
-import { CircleCheck, KeyRound, Loader2, Mail, MailX, RotateCw, Send, Trash2, UserPlus } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  KeyRound,
+  Loader2,
+  Mail,
+  MailX,
+  RotateCw,
+  Search,
+  SearchX,
+  Send,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { recheckRole, type Role } from '@/lib/auth'
 import { changeRole, deleteMember, inviteMember, loadTeam, resendInvite, sendReset, TeamError } from '@/lib/team'
@@ -21,6 +36,32 @@ const FILTERS: { value: Filter; label: string; test: (m: TeamMember) => boolean 
   { value: 'users', label: 'Users', test: (m) => m.role === 'user' },
   { value: 'invited', label: 'Invited', test: (m) => m.status === 'invited' || m.status === 'invite_expired' },
 ]
+
+/** Cuántas personas por página. */
+const PAGE_SIZE = 8
+
+/** Minúsculas y sin acentos: "Lucía" se encuentra escribiendo "lucia". */
+function fold(text: string) {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+}
+
+/** La búsqueda mira el nombre y el correo. */
+function matches(member: TeamMember, query: string) {
+  if (!query) return true
+  return fold(`${member.name ?? ''} ${member.email}`).includes(query)
+}
+
+/** Botones de página: todos si son pocas; si no, la primera, la última y las vecinas de la actual. */
+function pageItems(page: number, pages: number): (number | 'gap')[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1)
+  const near = [page - 1, page, page + 1].filter((n) => n > 1 && n < pages)
+  const items: (number | 'gap')[] = [1]
+  if (near[0] > 2) items.push('gap')
+  items.push(...near)
+  if (near[near.length - 1] < pages - 1) items.push('gap')
+  items.push(pages)
+  return items
+}
 
 // ---------------------------------------------------------------------------------------------
 // Piezas pequeñas
@@ -238,6 +279,10 @@ export function TeamView() {
     return cached ? { state: 'ready', ...cached } : { state: 'loading' }
   })
   const [filter, setFilter] = useState<Filter>('all')
+  const [typed, setTyped] = useState('')
+  const [page, setPage] = useState(1)
+  const [jumpTo, setJumpTo] = useState<string | null>(null)
+  const listTop = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [toDelete, setToDelete] = useState<TeamMember | null>(null)
   const [toReset, setToReset] = useState<TeamMember | null>(null)
@@ -338,11 +383,46 @@ export function TeamView() {
 
   const members = load.state === 'ready' ? load.members : []
   const me = load.state === 'ready' ? load.me : ''
+  const query = fold(typed.trim())
+  const found = useMemo(() => members.filter((m) => matches(m, query)), [members, query])
+  // Los números de cada filtro cuentan solo lo que coincide con la búsqueda.
   const counts = useMemo(
-    () => Object.fromEntries(FILTERS.map((f) => [f.value, members.filter(f.test).length])) as Record<Filter, number>,
-    [members],
+    () => Object.fromEntries(FILTERS.map((f) => [f.value, found.filter(f.test).length])) as Record<Filter, number>,
+    [found],
   )
-  const shown = members.filter(FILTERS.find((f) => f.value === filter)!.test)
+  const adminsTotal = useMemo(() => members.filter((m) => m.role === 'admin').length, [members])
+  const shown = found.filter(FILTERS.find((f) => f.value === filter)!.test)
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
+  // Si la página quedó vacía (por ejemplo, al borrar a la última persona de la última página), se ve la anterior.
+  const current = Math.min(page, pages)
+  const visible = shown.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)
+  const from = shown.length ? (current - 1) * PAGE_SIZE + 1 : 0
+  const to = (current - 1) * PAGE_SIZE + visible.length
+
+  function chooseFilter(value: Filter) {
+    setFilter(value)
+    setPage(1)
+  }
+
+  function search(text: string) {
+    setTyped(text)
+    setPage(1)
+  }
+
+  function goTo(next: number) {
+    setPage(next)
+    // En el teléfono los botones quedan abajo: se sube al principio de la lista para leer la página nueva.
+    const top = listTop.current?.getBoundingClientRect().top ?? 0
+    if (top < 0) listTop.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+  }
+
+  // Tras invitar a alguien, se muestra la página donde quedó.
+  useEffect(() => {
+    if (!jumpTo) return
+    const index = shown.findIndex((m) => m.id === jumpTo)
+    if (index >= 0) setPage(Math.floor(index / PAGE_SIZE) + 1)
+    setJumpTo(null)
+  }, [jumpTo, shown])
 
   function patch(id: string, change: Partial<TeamMember>) {
     setLoad((current) =>
@@ -387,8 +467,10 @@ export function TeamView() {
       const { member } = await inviteMember(email, name, role)
       setInviting(false)
       upsertMember(member)
-      // Que se vea la fila nueva aunque hubiera otro filtro puesto.
+      // Que se vea la fila nueva aunque hubiera otro filtro o una búsqueda puestos.
       setFilter((current) => (FILTERS.find((f) => f.value === current)!.test(member) ? current : 'all'))
+      if (!matches(member, query)) setTyped('')
+      setJumpTo(member.id)
       say(`Invite sent to ${member.email}.`)
       return null
     } catch (error) {
@@ -454,7 +536,7 @@ export function TeamView() {
   }
 
   const ready = load.state === 'ready'
-  const admins = counts.admins
+  const admins = adminsTotal
   const rowMotion = (i: number) => ({
     layout: reduce ? false : ('position' as const),
     initial: { opacity: 0, y: 6 },
@@ -525,10 +607,49 @@ export function TeamView() {
         </button>
       </motion.div>
 
-      {/* Filtros */}
+      {/* Buscador, filtros y refresh. Escritorio y tablet: todo en una fila. Teléfono: el buscador y el
+          refresh arriba, y los filtros debajo, en una sola fila. */}
       <LayoutGroup id="team-filters">
-        <div className="mt-8 mb-4 flex items-start gap-3">
-          <div role="tablist" aria-label="Show" className="flex flex-1 flex-wrap gap-1.5">
+        <div ref={listTop} className="mt-8 mb-4 flex scroll-mt-6 flex-wrap items-center gap-3">
+          <div className="relative order-1 min-w-0 flex-1 md:w-64 md:flex-none">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={typed}
+              onChange={(e) => search(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && typed) {
+                  e.preventDefault()
+                  search('')
+                }
+              }}
+              placeholder="Search by name or email"
+              aria-label="Search the team by name or email"
+              disabled={!ready}
+              style={{ paddingLeft: '2.25rem', paddingRight: '2.25rem' }}
+              className="h-9 w-full rounded-full border border-input bg-card text-sm outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary focus:ring-3 focus:ring-primary/20 disabled:opacity-60 [&::-webkit-search-cancel-button]:hidden"
+            />
+            <AnimatePresence initial={false}>
+              {typed && (
+                <motion.button
+                  type="button"
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.8 }}
+                  transition={{ duration: 0.15 }}
+                  onClick={() => search('')}
+                  aria-label="Clear the search"
+                  className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </motion.button>
+              )}
+            </AnimatePresence>
+          </div>
+          <div role="tablist" aria-label="Show" className="order-3 flex w-full flex-wrap gap-1.5 md:order-2 md:w-auto md:flex-1">
             {FILTERS.map((f) => {
               const on = filter === f.value
               return (
@@ -537,7 +658,7 @@ export function TeamView() {
                   type="button"
                   role="tab"
                   aria-selected={on}
-                  onClick={() => setFilter(f.value)}
+                  onClick={() => chooseFilter(f.value)}
                   className={cn(
                     'relative inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors duration-300',
                     on ? 'border-primary/50 text-foreground' : 'border-border text-muted-foreground hover:text-foreground',
@@ -575,7 +696,7 @@ export function TeamView() {
             disabled={refreshing || !ready}
             aria-label="Refresh the list"
             title="Refresh the list"
-            className="grid size-8 shrink-0 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:text-foreground disabled:cursor-default disabled:hover:text-muted-foreground"
+            className="order-2 grid size-8 shrink-0 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:text-foreground disabled:cursor-default disabled:hover:text-muted-foreground md:order-3"
           >
             <motion.span
               initial={false}
@@ -632,7 +753,7 @@ export function TeamView() {
                 ) : (
                   <motion.div key="rows" role="rowgroup" className="relative">
                     <AnimatePresence initial={!reduce} mode="popLayout">
-                      {shown.map((m, i) => {
+                      {visible.map((m, i) => {
                         const mine = m.id === me
                         return (
                           <motion.div
@@ -666,7 +787,7 @@ export function TeamView() {
                           exit={{ opacity: 0, transition: FADE_OUT }}
                           className="border-b"
                         >
-                          <Empty filter={filter} />
+                          <Empty filter={filter} query={typed.trim()} onClear={() => search('')} />
                         </motion.div>
                       )}
                     </AnimatePresence>
@@ -675,7 +796,7 @@ export function TeamView() {
               </AnimatePresence>
             </AutoHeight>
             {/* El borde de la última fila lo pone este pie, así no hay línea doble. */}
-            <div className="-mt-px flex h-11 items-center justify-end border-t bg-card px-4 text-xs text-muted-foreground">
+            <div className="-mt-px flex min-h-12 items-center justify-between gap-4 border-t bg-card px-4 py-2 text-xs text-muted-foreground">
               <AnimatePresence initial={false}>
                 {ready && (
                   <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={FADE_IN}>
@@ -683,6 +804,7 @@ export function TeamView() {
                   </motion.span>
                 )}
               </AnimatePresence>
+              {ready && <Pager page={current} pages={pages} from={from} to={to} total={shown.length} onPage={goTo} />}
             </div>
           </div>
 
@@ -699,7 +821,7 @@ export function TeamView() {
                 ) : (
                   <motion.div key="cards" className="relative flex flex-col gap-2.5 pb-px">
                     <AnimatePresence initial={!reduce} mode="popLayout">
-                      {shown.map((m, i) => {
+                      {visible.map((m, i) => {
                         const mine = m.id === me
                         return (
                           <motion.div
@@ -733,7 +855,7 @@ export function TeamView() {
                           exit={{ opacity: 0, transition: FADE_OUT }}
                           className="w-full rounded-2xl border bg-card"
                         >
-                          <Empty filter={filter} />
+                          <Empty filter={filter} query={typed.trim()} onClear={() => search('')} />
                         </motion.div>
                       )}
                     </AnimatePresence>
@@ -741,6 +863,9 @@ export function TeamView() {
                 )}
               </AnimatePresence>
             </AutoHeight>
+            {ready && pages > 1 && (
+              <PagerCompact page={current} pages={pages} from={from} to={to} total={shown.length} onPage={goTo} />
+            )}
             {ready && (
               <p className="px-1 pt-3.5 text-xs text-muted-foreground">
                 {admins} {admins === 1 ? 'admin' : 'admins'}. At least one admin must remain.
@@ -803,7 +928,28 @@ function SkeletonRows() {
   )
 }
 
-function Empty({ filter }: { filter: Filter }) {
+function Empty({ filter, query, onClear }: { filter: Filter; query: string; onClear: () => void }) {
+  if (query) {
+    const where = filter === 'all' ? '' : ` in ${FILTERS.find((f) => f.value === filter)!.label}`
+    return (
+      <div className="flex flex-col items-center px-6 py-9 text-center">
+        <span className="grid size-10 place-items-center rounded-full bg-primary/10 text-primary">
+          <SearchX className="size-[18px]" aria-hidden="true" />
+        </span>
+        <p className="mt-3 max-w-full truncate text-sm font-medium">
+          Nobody matches “{query}”{where}
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">Try part of the name or the email.</p>
+        <button
+          type="button"
+          onClick={onClear}
+          className="mt-4 inline-flex h-8 items-center rounded-lg border border-input px-3 text-sm font-medium transition-colors hover:bg-muted"
+        >
+          Clear the search
+        </button>
+      </div>
+    )
+  }
   const text =
     filter === 'invited'
       ? 'No pending invites.'
@@ -813,4 +959,94 @@ function Empty({ filter }: { filter: Filter }) {
           ? 'No users with the User role yet.'
           : 'No accounts yet.'
   return <p className="px-4 py-8 text-center text-sm text-muted-foreground">{text}</p>
+}
+
+type PagerProps = { page: number; pages: number; from: number; to: number; total: number; onPage: (page: number) => void }
+
+const pageButton =
+  'relative grid h-8 min-w-8 place-items-center rounded-lg px-2 text-sm tabular-nums transition-colors disabled:cursor-default'
+
+/** Escritorio y tablet: "9–16 of 23" y los botones de página. */
+function Pager({ page, pages, from, to, total, onPage }: PagerProps) {
+  const reduce = useReducedMotion()
+  if (pages <= 1) return null
+  return (
+    <nav aria-label="Pages" className="flex items-center gap-3">
+      <span className="whitespace-nowrap tabular-nums">
+        {from}–{to} of {total}
+      </span>
+      <LayoutGroup id="team-pages">
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => onPage(page - 1)}
+            disabled={page === 1}
+            aria-label="Previous page"
+            className={cn(pageButton, 'text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-35 disabled:hover:bg-transparent')}
+          >
+            <ChevronLeft className="size-4" aria-hidden="true" />
+          </button>
+          {pageItems(page, pages).map((item, i) =>
+            item === 'gap' ? (
+              <span key={`gap-${i}`} className="w-6 text-center" aria-hidden="true">
+                …
+              </span>
+            ) : (
+              <button
+                key={item}
+                type="button"
+                onClick={() => onPage(item)}
+                disabled={item === page}
+                aria-label={`Page ${item}`}
+                aria-current={item === page ? 'page' : undefined}
+                className={cn(pageButton, item === page ? 'text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}
+              >
+                {item === page && (
+                  <motion.span
+                    layoutId="team-page"
+                    transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 320, damping: 34 }}
+                    className="absolute inset-0 rounded-lg border border-primary/50 bg-primary/10"
+                  />
+                )}
+                <span className="relative">{item}</span>
+              </button>
+            ),
+          )}
+          <button
+            type="button"
+            onClick={() => onPage(page + 1)}
+            disabled={page === pages}
+            aria-label="Next page"
+            className={cn(pageButton, 'text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-35 disabled:hover:bg-transparent')}
+          >
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      </LayoutGroup>
+    </nav>
+  )
+}
+
+/** Teléfono: anterior / siguiente grandes, con la página en el medio. */
+function PagerCompact({ page, pages, from, to, total, onPage }: PagerProps) {
+  const side =
+    'inline-flex h-10 items-center gap-1 rounded-xl border border-input bg-card px-3 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-40 disabled:hover:bg-card'
+  return (
+    <nav aria-label="Pages" className="mt-3 flex items-center justify-between gap-2">
+      <button type="button" onClick={() => onPage(page - 1)} disabled={page === 1} className={side}>
+        <ChevronLeft className="size-4" aria-hidden="true" />
+        Previous
+      </button>
+      <span className="text-center text-xs leading-tight text-muted-foreground tabular-nums">
+        Page {page} of {pages}
+        <span className="block">
+          {from}–{to} of {total}
+        </span>
+      </span>
+      <button type="button" onClick={() => onPage(page + 1)} disabled={page === pages} className={side}>
+        Next
+        <ChevronRight className="size-4" aria-hidden="true" />
+      </button>
+    </nav>
+  )
 }

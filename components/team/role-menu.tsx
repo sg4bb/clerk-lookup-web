@@ -19,7 +19,7 @@ export function LockedRole({ role }: { role: Role }) {
   return (
     <span
       title="You can’t change your own role"
-      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed border-input px-2.5 text-[0.8rem] text-muted-foreground"
+      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed border-input px-2.5 text-[0.8rem] whitespace-nowrap text-muted-foreground"
     >
       <Lock className="size-3" aria-hidden="true" />
       {roleLabel(role)} · you
