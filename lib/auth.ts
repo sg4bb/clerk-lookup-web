@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { isConfigured, supabase } from './supabase'
-import { NAME_MAX } from './team-types'
+import { cleanName } from './validate'
 
 export type Role = 'user' | 'admin'
 
@@ -112,7 +112,7 @@ export function recheckRole() {
 
 function nameFrom(meta: Record<string, unknown> | undefined): string | null {
   const raw = meta?.full_name
-  return typeof raw === 'string' && raw.trim() ? raw.trim().slice(0, NAME_MAX) : null
+  return typeof raw === 'string' ? cleanName(raw) || null : null
 }
 
 /*

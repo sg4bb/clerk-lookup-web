@@ -1,6 +1,6 @@
 import { fail, requireAdmin } from '@/lib/admin'
-import { EMAIL_RE, emailError, isRole, setPasswordUrl, toMember } from '@/lib/team-server'
-import { NAME_MAX } from '@/lib/team-types'
+import { emailError, isRole, setPasswordUrl, toMember } from '@/lib/team-server'
+import { cleanEmail, cleanName, isValidEmail } from '@/lib/validate'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,10 +14,10 @@ export async function POST(request: Request) {
   const { sb } = ctx
 
   const body = (await request.json().catch(() => null)) as { email?: unknown; name?: unknown; role?: unknown } | null
-  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
-  const name = typeof body?.name === 'string' ? body.name.trim().slice(0, NAME_MAX) : ''
+  const email = typeof body?.email === 'string' ? cleanEmail(body.email) : ''
+  const name = typeof body?.name === 'string' ? cleanName(body.name) : ''
   const role = body?.role
-  if (!EMAIL_RE.test(email)) return fail(400, 'Enter a valid email address.')
+  if (!isValidEmail(email)) return fail(400, 'Enter a valid email address.')
   if (!isRole(role)) return fail(400, 'Pick User or Admin.')
 
   const { data, error } = await sb.auth.admin.inviteUserByEmail(email, {

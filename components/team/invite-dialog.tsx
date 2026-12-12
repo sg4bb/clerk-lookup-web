@@ -4,7 +4,8 @@ import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { Loader2, Send, ShieldCheck, UserRound } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import type { Role } from '@/lib/auth'
-import { LINK_HOURS, NAME_MAX } from '@/lib/team-types'
+import { LINK_HOURS } from '@/lib/team-types'
+import { cleanEmail, cleanName, EMAIL_MAX, isValidEmail, typingName } from '@/lib/validate'
 import { cn } from '@/lib/utils'
 import { Modal, modalButton } from './modal'
 
@@ -46,13 +47,13 @@ export function InviteDialog({
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (busy) return
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!isValidEmail(email)) {
       setError('Enter a valid email address.')
       return
     }
     setBusy(true)
     setError(null)
-    const failure = await onInvite(email.trim(), name.trim(), role)
+    const failure = await onInvite(cleanEmail(email), cleanName(name), role)
     if (failure) {
       setError(failure)
       setBusy(false)
@@ -79,6 +80,7 @@ export function InviteDialog({
               type="email"
               autoComplete="off"
               spellCheck={false}
+              maxLength={EMAIL_MAX}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               disabled={busy}
@@ -94,9 +96,8 @@ export function InviteDialog({
               id={`${id}-name`}
               type="text"
               autoComplete="off"
-              maxLength={NAME_MAX}
               value={name}
-              onChange={(e) => setName(e.target.value.slice(0, NAME_MAX))}
+              onChange={(e) => setName(typingName(e.target.value))}
               disabled={busy}
               placeholder="How the team will see them"
               className={input}

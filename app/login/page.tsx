@@ -11,6 +11,7 @@ import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { requestPasswordReset, signIn, takeSessionEndedNotice, useSession } from '@/lib/auth'
 import { isConfigured } from '@/lib/supabase'
+import { isValidEmail } from '@/lib/validate'
 
 const EASE = [0.2, 0.8, 0.2, 1] as const
 // Cambio de vista dentro de la tarjeta: la que se va se desvanece, la que llega sube apenas.
@@ -64,7 +65,7 @@ export default function Login() {
 
   async function sendLink(event: React.FormEvent) {
     event.preventDefault()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!isValidEmail(email)) {
       setError('Enter the email of your account.')
       return
     }
@@ -99,6 +100,10 @@ export default function Login() {
     event.preventDefault()
     if (!email.trim() || !password) {
       setError('Enter your email and password.')
+      return
+    }
+    if (!isValidEmail(email)) {
+      setError('That email address doesn’t look right.')
       return
     }
     setSending(true)

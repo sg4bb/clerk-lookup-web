@@ -13,6 +13,7 @@ import { useSession } from '@/lib/auth'
 import { supabase } from '@/lib/supabase'
 import { setOwnPassword } from '@/lib/team'
 import { cn } from '@/lib/utils'
+import { PASSWORD_MIN, PASSWORD_TOO_LONG, passwordTooLong } from '@/lib/validate'
 
 const EASE = [0.2, 0.8, 0.2, 1] as const
 
@@ -57,13 +58,15 @@ export default function SetPassword() {
   }, [withoutLink, session.state, pending, router])
 
   const invite = link ? link.type === 'invite' : true
-  const longEnough = password.length >= 8
+  const longEnough = password.length >= PASSWORD_MIN
+  const tooLong = passwordTooLong(password)
   const matches = repeat.length > 0 && password === repeat
   const waiting = link === undefined || (withoutLink && !pending)
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (!longEnough) return setError('Use at least 8 characters.')
+    if (tooLong) return setError(PASSWORD_TOO_LONG)
     if (!matches) return setError('The two passwords don’t match.')
     setSaving(true)
     setError(null)
@@ -175,7 +178,9 @@ export default function SetPassword() {
                       </div>
 
                       <ul className="space-y-1 text-sm" aria-label="Password rules">
-                        <Rule ok={longEnough}>At least 8 characters</Rule>
+                        <Rule ok={longEnough && !tooLong}>
+                          {tooLong ? 'Too long: make it shorter' : 'At least 8 characters'}
+                        </Rule>
                         <Rule ok={matches}>Both passwords match</Rule>
                       </ul>
 

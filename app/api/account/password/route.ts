@@ -1,4 +1,5 @@
 import { fail, requireUser } from '@/lib/admin'
+import { PASSWORD_MIN, PASSWORD_TOO_LONG, passwordTooLong } from '@/lib/validate'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,8 +15,8 @@ export async function POST(request: Request) {
 
   const body = (await request.json().catch(() => null)) as { password?: unknown } | null
   const password = typeof body?.password === 'string' ? body.password : ''
-  if (password.length < 8) return fail(400, 'Use at least 8 characters.')
-  if (password.length > 72) return fail(400, 'Use 72 characters or fewer.')
+  if (password.length < PASSWORD_MIN) return fail(400, 'Use at least 8 characters.')
+  if (passwordTooLong(password)) return fail(400, PASSWORD_TOO_LONG)
 
   const { error } = await sb.auth.admin.updateUserById(user.id, {
     password,

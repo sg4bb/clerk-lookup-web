@@ -7,6 +7,7 @@ import type { Role } from '@/lib/auth'
 import { supabase } from '@/lib/supabase'
 import { setOwnPassword } from '@/lib/team'
 import { NAME_MAX } from '@/lib/team-types'
+import { cleanName, nameLength, PASSWORD_MIN, PASSWORD_TOO_LONG, passwordTooLong, typingName } from '@/lib/validate'
 import { useTheme, type ThemeChoice } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
@@ -132,17 +133,21 @@ function Profile({ email, name, role }: { email: string; name: string | null; ro
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, flash] = useFlash()
-  const changed = value.trim() !== (name ?? '')
+  const clean = cleanName(value)
+  const changed = clean !== (name ?? '')
 
   async function save(event: React.FormEvent) {
     event.preventDefault()
     if (!changed || saving) return
     setSaving(true)
     setError(null)
-    const { error: saveError } = await supabase().auth.updateUser({ data: { full_name: value.trim().slice(0, NAME_MAX) } })
+    const { error: saveError } = await supabase().auth.updateUser({ data: { full_name: clean } })
     setSaving(false)
     if (saveError) setError('Couldn’t save your name. Try again in a moment.')
-    else flash()
+    else {
+      setValue(clean) // que el campo muestre el nombre tal como quedó guardado
+      flash()
+    }
   }
 
   return (
@@ -155,7 +160,7 @@ function Profile({ email, name, role }: { email: string; name: string | null; ro
           {initials(value, email)}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{value.trim() || email.split('@')[0]}</p>
+          <p className="truncate font-medium">{clean || email.split('@')[0]}</p>
           <p className="text-sm text-muted-foreground">{role === 'admin' ? 'Admin' : role === 'user' ? 'User' : ' '}</p>
         </div>
       </div>
@@ -167,14 +172,13 @@ function Profile({ email, name, role }: { email: string; name: string | null; ro
           id={`${id}-name`}
           type="text"
           autoComplete="name"
-          maxLength={NAME_MAX}
           value={value}
-          onChange={(e) => setValue(e.target.value.slice(0, NAME_MAX))}
+          onChange={(e) => setValue(typingName(e.target.value))}
           placeholder="How the team sees you"
           className={cn(field, 'mt-1.5')}
         />
         <p className="mt-1.5 flex justify-end text-xs text-muted-foreground tabular-nums" aria-live="polite">
-          {value.length}/{NAME_MAX}
+          {nameLength(value)}/{NAME_MAX}
         </p>
       </div>
       <div>
@@ -211,16 +215,18 @@ function Password({ email }: { email: string }) {
   const [error, setError] = useState<string | null>(null)
   const [saved, flash] = useFlash()
 
-  const longEnough = next.length >= 8
+  const longEnough = next.length >= PASSWORD_MIN
+  const tooLong = passwordTooLong(next)
   const matches = repeat.length > 0 && next === repeat
   const different = next.length > 0 && next !== current
-  const ready = current.length > 0 && longEnough && matches && different
+  const ready = current.length > 0 && longEnough && !tooLong && matches && different
 
   async function save(event: React.FormEvent) {
     event.preventDefault()
     if (saving) return
     if (!current) return setError('Enter your current password.')
     if (!longEnough) return setError('Use at least 8 characters.')
+    if (tooLong) return setError(PASSWORD_TOO_LONG)
     if (!matches) return setError('The two new passwords don’t match.')
     if (!different) return setError('Choose a password different from your current one.')
     setSaving(true)
@@ -305,7 +311,7 @@ function Password({ email }: { email: string }) {
         </div>
       </div>
       <ul className="space-y-1 text-sm" aria-label="Password rules">
-        <Rule ok={longEnough}>At least 8 characters</Rule>
+        <Rule ok={longEnough && !tooLong}>{tooLong ? 'Too long: make it shorter' : 'At least 8 characters'}</Rule>
         <Rule ok={matches}>Both new passwords match</Rule>
         <Rule ok={different && current.length > 0}>Different from your current one</Rule>
       </ul>
